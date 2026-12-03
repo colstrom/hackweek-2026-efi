@@ -20,6 +20,8 @@ use uefi::runtime::VariableAttributes;
 use uefi::runtime::VariableVendor;
 use voronoi_water::VoronoiWater;
 
+use crate::voronoi_water::Palette;
+
 #[entry]
 fn main() -> Status {
     uefi::helpers::init().unwrap();
@@ -72,6 +74,14 @@ fn main() -> Status {
                         '-' => speed = (speed - 1).max(0),
                         ']' => mode_delta += 1,
                         '[' => mode_delta -= 1,
+                        '1' => water.set_palette(Palette::Ocean),
+                        '2' => water.set_palette(Palette::Lava),
+                        '3' => water.set_palette(Palette::Emerald),
+                        '4' => water.set_palette(Palette::Monochrome),
+                        'p' | 'P' => {
+                            let next = water.cycle_palette();
+                            log::info!("Palette: {next:?}");
+                        }
                         _ => {}
                     },
                     _ => {}

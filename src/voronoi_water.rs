@@ -1,9 +1,11 @@
 // src/voronoi_water.rs
 
 extern crate alloc;
+mod palette;
 
 use alloc::vec::Vec;
 
+pub use palette::Palette;
 use uefi::proto::console::gop::BltPixel;
 
 const VIRTUAL_WIDTH: i32 = 800;
@@ -21,6 +23,7 @@ pub struct VoronoiWater {
     height: usize,
     virtual_height: i32,
     step: usize,
+    palette: Palette,
     seeds: [Seed; 24],
     backbuffer: Vec<BltPixel>,
 }
@@ -53,9 +56,19 @@ impl VoronoiWater {
             height,
             virtual_height,
             step,
+            palette: Palette::default(),
             seeds,
             backbuffer: alloc::vec![BltPixel::new(0, 0, 0); width * height],
         }
+    }
+
+    pub fn set_palette(&mut self, palette: Palette) {
+        self.palette = palette;
+    }
+
+    pub fn cycle_palette(&mut self) -> Palette {
+        self.palette = self.palette.next();
+        self.palette
     }
 
     pub fn update_and_render(&mut self, tick: i32) -> &[BltPixel] {
@@ -113,10 +126,7 @@ impl VoronoiWater {
                 let edge = (d2 - d1).clamp(0, 4096) >> 5;
                 let foam = if edge < 18 { (18 - edge) * 10 } else { 0 };
 
-                let r = (10 + (foam >> 1)).min(255) as u8;
-                let g = (65 + wave + foam).min(255) as u8;
-                let b = (140 + wave + foam).min(255) as u8;
-                let pixel = BltPixel::new(r, g, b);
+                let pixel = self.palette.shade(wave, foam);
 
                 // Write step x step block clamped to screen bounds
                 let max_dy = step.min(self.height - y);
