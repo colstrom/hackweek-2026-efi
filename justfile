@@ -7,6 +7,17 @@ QEMU_SHARE := env("QEMU_SHARE", join(BREW_PREFIX, "share", "qemu"))
 PACKAGE_NAME := env("PACKAGE_NAME", shell("yq '.package.name' Cargo.toml"))
 DESTDIR := env("DESTDIR", "target/dist")
 
+# Shared modern virtual hardware across both architectures
+QEMU_COMMON_DEVICES := "\
+  -nodefaults \
+  -serial stdio \
+  -drive id=esp,if=none,format=raw,file=fat:rw:" + DESTDIR + "/esp \
+  -device virtio-blk-pci,drive=esp,addr=0x4 \
+  -device virtio-gpu-pci,addr=0x5 \
+  -device qemu-xhci,addr=0x6 \
+  -device usb-kbd \
+"
+
 check:
     cargo check
 
@@ -34,19 +45,14 @@ run-aarch64: install-aarch64
       -M virt -accel hvf -cpu host \
       -drive if=pflash,format=raw,readonly=on,file="{{ QEMU_SHARE }}/edk2-aarch64-code.fd" \
       -drive if=pflash,format=raw,file="{{ DESTDIR }}/AAVMF_VARS.fd" \
-      -drive id=esp,if=none,format=raw,file=fat:rw:"{{ DESTDIR }}/esp" \
-      -device virtio-blk-pci,drive=esp,addr=0x4 \
-      -device ramfb \
-      -device qemu-xhci,addr=0x5 \
-      -device usb-kbd \
-      -net none
+      {{ QEMU_COMMON_DEVICES }}
 
 run-x86_64: install-x86_64
     qemu-system-x86_64 \
+      -M q35 -cpu max \
       -drive if=pflash,format=raw,readonly=on,file="{{ QEMU_SHARE }}/edk2-x86_64-code.fd" \
       -drive if=pflash,format=raw,file="{{ DESTDIR }}/OVMF_VARS.fd" \
-      -drive format=raw,file=fat:rw:"{{ DESTDIR }}/esp" \
-      -net none
+      {{ QEMU_COMMON_DEVICES }}
 
 reset-nvram-aarch64:
     install "{{ QEMU_SHARE }}/edk2-arm-vars.fd" "{{ DESTDIR }}/AAVMF_VARS.fd"
