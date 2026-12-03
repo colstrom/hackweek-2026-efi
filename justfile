@@ -34,9 +34,10 @@ run-aarch64: install-aarch64
       -M virt -accel hvf -cpu host \
       -drive if=pflash,format=raw,readonly=on,file="{{ QEMU_SHARE }}/edk2-aarch64-code.fd" \
       -drive if=pflash,format=raw,file="{{ DESTDIR }}/AAVMF_VARS.fd" \
-      -drive format=raw,file=fat:rw:"{{ DESTDIR }}/esp" \
+      -drive id=esp,if=none,format=raw,file=fat:rw:"{{ DESTDIR }}/esp" \
+      -device virtio-blk-pci,drive=esp,addr=0x4 \
       -device ramfb \
-      -device qemu-xhci \
+      -device qemu-xhci,addr=0x5 \
       -device usb-kbd \
       -net none
 
