@@ -6,4 +6,5 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-uefi = { version = "0.41.0", features = ["alloc", "global_allocator", "qemu"] }
+log = "0.4.35"
+uefi = { version = "0.41.0", features = ["alloc", "global_allocator", "logger", "qemu"] }
