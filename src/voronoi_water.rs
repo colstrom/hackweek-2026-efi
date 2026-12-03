@@ -130,4 +130,20 @@ impl VoronoiWater {
 
         &self.backbuffer
     }
+
+    pub fn resize(&mut self, width: usize, height: usize) {
+        let new_virtual_height = ((height as i64 * VIRTUAL_WIDTH as i64) / width.max(1) as i64).max(1) as i32;
+
+        // Rescale seed Y positions proportionally so aspect-ratio switches stay seamless
+        let old_vh = self.virtual_height.max(1) as i64;
+        for s in self.seeds.iter_mut() {
+            s.y = ((s.y as i64 * new_virtual_height as i64) / old_vh).clamp(0, new_virtual_height as i64) as i32;
+        }
+
+        self.width = width;
+        self.height = height;
+        self.virtual_height = new_virtual_height;
+        self.step = (width / 800).clamp(2, 4);
+        self.backbuffer.resize(width * height, BltPixel::new(0, 0, 0));
+    }
 }

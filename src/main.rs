@@ -94,7 +94,7 @@ fn main() -> Status {
 
             gop.set_mode(&modes[mode]).unwrap();
             (width, height) = gop.current_mode_info().resolution();
-            water = VoronoiWater::new(width, height);
+            water.resize(width, height);
         }
 
         if !paused {
