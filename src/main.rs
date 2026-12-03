@@ -12,11 +12,21 @@ use uefi::prelude::*;
 use uefi::proto::console::gop::BltOp;
 use uefi::proto::console::gop::BltRegion;
 use uefi::proto::console::gop::GraphicsOutput;
+use uefi::runtime::VariableAttributes;
+use uefi::runtime::VariableVendor;
 use voronoi_water::VoronoiWater;
 
 #[entry]
 fn main() -> Status {
     uefi::helpers::init().unwrap();
+
+    // Persist 0-second boot timeout so future runs skip the TianoCore splash delay
+    let _ = runtime::set_variable(
+        cstr16!("Timeout"),
+        &VariableVendor::GLOBAL_VARIABLE,
+        VariableAttributes::BOOTSERVICE_ACCESS | VariableAttributes::RUNTIME_ACCESS | VariableAttributes::NON_VOLATILE,
+        &0u16.to_le_bytes(),
+    );
 
     // Locate Graphics Output Protocol (GOP)
     let gop_handle = boot::get_handle_for_protocol::<GraphicsOutput>().unwrap();
