@@ -47,3 +47,9 @@ run-x86_64: install-x86_64
       -drive if=pflash,format=raw,file="{{ DESTDIR }}/OVMF_VARS.fd" \
       -drive format=raw,file=fat:rw:"{{ DESTDIR }}/esp" \
       -net none
+
+reset-nvram-aarch64:
+    install "{{ QEMU_SHARE }}/edk2-arm-vars.fd" "{{ DESTDIR }}/AAVMF_VARS.fd"
+
+reset-nvram-x86_64:
+    install "{{ QEMU_SHARE }}/edk2-i386-vars.fd" "{{ DESTDIR }}/OVMF_VARS.fd"
