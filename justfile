@@ -36,6 +36,8 @@ run-aarch64: install-aarch64
       -drive if=pflash,format=raw,file="{{ DESTDIR }}/AAVMF_VARS.fd" \
       -drive format=raw,file=fat:rw:"{{ DESTDIR }}/esp" \
       -device ramfb \
+      -device qemu-xhci \
+      -device usb-kbd \
       -net none
 
 run-x86_64: install-x86_64

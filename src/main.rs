@@ -12,6 +12,8 @@ use uefi::prelude::*;
 use uefi::proto::console::gop::BltOp;
 use uefi::proto::console::gop::BltRegion;
 use uefi::proto::console::gop::GraphicsOutput;
+use uefi::proto::console::text::Key;
+use uefi::proto::console::text::ScanCode;
 use uefi::runtime::VariableAttributes;
 use uefi::runtime::VariableVendor;
 use voronoi_water::VoronoiWater;
@@ -45,8 +47,26 @@ fn main() -> Status {
     let mut water = VoronoiWater::new(width, height);
 
     let mut tick: i32 = 0;
+    let mut should_quit = false;
 
     loop {
+        system::with_stdin(|stdin| {
+            while let Ok(Some(key)) = stdin.read_key() {
+                match key {
+                    Key::Special(ScanCode::ESCAPE) => should_quit = true,
+                    Key::Printable(c) => match char::from(c) {
+                        'q' | 'Q' => should_quit = true,
+                        _ => {}
+                    },
+                    _ => {}
+                }
+            }
+        });
+
+        if should_quit {
+            break;
+        }
+
         let frame = water.update_and_render(tick);
         gop.blt(BltOp::BufferToVideo {
             buffer: frame,
@@ -59,4 +79,6 @@ fn main() -> Status {
 
         boot::stall(Duration::from_millis(16)); // ~60 FPS cap
     }
+
+    runtime::reset(runtime::ResetType::SHUTDOWN, Status::SUCCESS, None);
 }
