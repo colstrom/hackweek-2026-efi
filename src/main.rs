@@ -47,6 +47,7 @@ fn main() -> Status {
     let mut water = VoronoiWater::new(width, height);
 
     let mut tick: i32 = 0;
+    let mut speed: i32 = 1;
     let mut paused = false;
     let mut should_quit = false;
 
@@ -58,6 +59,8 @@ fn main() -> Status {
                     Key::Printable(c) => match char::from(c) {
                         'q' | 'Q' => should_quit = true,
                         ' ' => paused = !paused,
+                        '+' | '=' => speed = (speed + 1).min(8),
+                        '-' => speed = (speed - 1).max(0),
                         _ => {}
                     },
                     _ => {}
@@ -78,7 +81,7 @@ fn main() -> Status {
                 dims: (width, height),
             })
             .unwrap();
-            tick = tick.wrapping_add(1);
+            tick = tick.wrapping_add(speed);
         }
 
         boot::stall(Duration::from_millis(16)); // ~60 FPS cap
