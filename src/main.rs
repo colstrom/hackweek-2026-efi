@@ -30,18 +30,9 @@ fn main() -> Status {
         &0u16.to_le_bytes(),
     );
 
-    // Locate Graphics Output Protocol (GOP)
+    // Locate Graphics Output Protocol (GOP) and use native resolution
     let gop_handle = boot::get_handle_for_protocol::<GraphicsOutput>().unwrap();
     let mut gop = boot::open_protocol_exclusive::<GraphicsOutput>(gop_handle).unwrap();
-
-    // Pick a sensible resolution (~800x600) so CPU rendering flies
-    let target_mode = gop.modes().find(|m| {
-        let (w, h) = m.info().resolution();
-        w == 800 && h == 600
-    });
-    if let Some(mode) = target_mode {
-        gop.set_mode(&mode).unwrap();
-    }
 
     let (width, height) = gop.current_mode_info().resolution();
     let mut water = VoronoiWater::new(width, height);
