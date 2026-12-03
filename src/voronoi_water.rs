@@ -47,12 +47,12 @@ pub struct VoronoiWater {
     palette: Palette,
     rng: u32,
     seeds: Vec<Seed>,
-    backbuffer: Vec<BltPixel>,
 }
 
 impl VoronoiWater {
     pub fn new(width: usize, height: usize) -> Self {
         let virtual_height = ((height as i64 * VIRTUAL_WIDTH as i64) / width.max(1) as i64) as i32;
+        // Scale block size at high resolutions (2x2 up to ~1080p, 3x3 at 1440p, 4x4 at 4K)
         let step = (width / 800).clamp(2, 4);
 
         let mut rng: u32 = 0x1337_CAFE;
@@ -66,8 +66,11 @@ impl VoronoiWater {
             palette: Palette::default(),
             rng,
             seeds,
-            backbuffer: alloc::vec![BltPixel::new(0, 0, 0); width * height],
         }
+    }
+
+    pub fn seed_count(&self) -> usize {
+        self.seeds.len()
     }
 
     pub fn adjust_seed_count(&mut self, delta: isize) -> usize {
@@ -82,6 +85,10 @@ impl VoronoiWater {
         self.seeds.len()
     }
 
+    pub fn palette(&self) -> Palette {
+        self.palette
+    }
+
     pub fn set_palette(&mut self, palette: Palette) {
         self.palette = palette;
     }
@@ -91,7 +98,7 @@ impl VoronoiWater {
         self.palette
     }
 
-    pub fn update_and_render(&mut self, tick: i32) -> &[BltPixel] {
+    pub fn step(&mut self) {
         // 1. Move seeds in resolution-independent virtual coordinates
         for s in self.seeds.iter_mut() {
             s.x += s.vx;
@@ -103,7 +110,9 @@ impl VoronoiWater {
                 s.vy = -s.vy;
             }
         }
+    }
 
+    pub fn render(&self, target: &mut [BltPixel], tick: i32) {
         // Fixed-point 16.16 scale factor from screen pixels -> virtual coordinates
         let scale_fp = ((VIRTUAL_WIDTH as i64) << 16) / self.width.max(1) as i64;
         let step = self.step;
@@ -153,12 +162,10 @@ impl VoronoiWater {
                 let max_dx = step.min(self.width - x);
                 for dy in 0..max_dy {
                     let row = (y + dy) * self.width + x;
-                    self.backbuffer[row..row + max_dx].fill(pixel);
+                    target[row..row + max_dx].fill(pixel);
                 }
             }
         }
-
-        &self.backbuffer
     }
 
     pub fn resize(&mut self, width: usize, height: usize) {
@@ -174,6 +181,5 @@ impl VoronoiWater {
         self.height = height;
         self.virtual_height = new_virtual_height;
         self.step = (width / 800).clamp(2, 4);
-        self.backbuffer.resize(width * height, BltPixel::new(0, 0, 0));
     }
 }

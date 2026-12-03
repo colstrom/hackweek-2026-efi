@@ -5,13 +5,16 @@
 #![no_main]
 
 extern crate alloc;
+mod hud;
 mod voronoi_water;
 
 use alloc::vec::Vec;
+use core::fmt::Write;
 use core::time::Duration;
 
 use uefi::prelude::*;
 use uefi::proto::console::gop::BltOp;
+use uefi::proto::console::gop::BltPixel;
 use uefi::proto::console::gop::BltRegion;
 use uefi::proto::console::gop::GraphicsOutput;
 use uefi::proto::console::text::Key;
@@ -21,6 +24,31 @@ use uefi::runtime::VariableVendor;
 use voronoi_water::VoronoiWater;
 
 use crate::voronoi_water::Palette;
+
+struct StackBuf<const N: usize> {
+    buf: [u8; N],
+    len: usize,
+}
+
+impl<const N: usize> StackBuf<N> {
+    fn new() -> Self {
+        Self { buf: [0; N], len: 0 }
+    }
+
+    fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.buf[..self.len]).unwrap_or("")
+    }
+}
+
+impl<const N: usize> Write for StackBuf<N> {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        let bytes = s.as_bytes();
+        let take = bytes.len().min(N - self.len);
+        self.buf[self.len..self.len + take].copy_from_slice(&bytes[..take]);
+        self.len += take;
+        Ok(())
+    }
+}
 
 #[entry]
 fn main() -> Status {
@@ -53,23 +81,28 @@ fn main() -> Status {
     let mut mode = modes.iter().position(|m| m.info().resolution() == resolution).unwrap_or(0);
 
     let (mut width, mut height) = resolution;
+    let mut backbuffer = alloc::vec![BltPixel::new(0, 0, 0); width * height];
     let mut water = VoronoiWater::new(width, height);
 
     let mut tick: i32 = 0;
     let mut speed: i32 = 1;
     let mut paused = false;
+    let mut show_hud = true;
     let mut should_quit = false;
 
     loop {
         let mut mode_delta: isize = 0;
+        let mut dirty = !paused;
 
         system::with_stdin(|stdin| {
             while let Ok(Some(key)) = stdin.read_key() {
+                dirty = true;
                 match key {
                     Key::Special(ScanCode::ESCAPE) => should_quit = true,
                     Key::Printable(c) => match char::from(c) {
                         'q' | 'Q' => should_quit = true,
                         ' ' => paused = !paused,
+                        'h' | 'H' => show_hud = !show_hud,
                         '+' | '=' => speed = (speed + 1).min(8),
                         '-' => speed = (speed - 1).max(0),
                         ']' => mode_delta += 1,
@@ -112,19 +145,42 @@ fn main() -> Status {
 
             gop.set_mode(&modes[mode]).unwrap();
             (width, height) = gop.current_mode_info().resolution();
+            backbuffer.resize(width * height, BltPixel::new(0, 0, 0));
             water.resize(width, height);
+            dirty = true;
         }
 
         if !paused {
-            let frame = water.update_and_render(tick);
+            water.step();
+            tick = tick.wrapping_add(speed);
+        }
+
+        if dirty {
+            water.render(&mut backbuffer, tick);
+
+            if show_hud {
+                let mut line = StackBuf::<96>::new();
+                let state = if paused { "PAUSED" } else { "RUN" };
+                let _ = write!(
+                    line,
+                    "{}x{} | {:?} | SEEDS:{} | SPD:{} | {} | [H] HUD",
+                    width,
+                    height,
+                    water.palette(),
+                    water.seed_count(),
+                    speed,
+                    state,
+                );
+                hud::draw_banner(&mut backbuffer, width, height, line.as_str());
+            }
+
             gop.blt(BltOp::BufferToVideo {
-                buffer: frame,
+                buffer: &backbuffer,
                 src: BltRegion::Full,
                 dest: (0, 0),
                 dims: (width, height),
             })
             .unwrap();
-            tick = tick.wrapping_add(speed);
         }
 
         boot::stall(Duration::from_millis(16)); // ~60 FPS cap
