@@ -47,6 +47,7 @@ fn main() -> Status {
     let mut water = VoronoiWater::new(width, height);
 
     let mut tick: i32 = 0;
+    let mut paused = false;
     let mut should_quit = false;
 
     loop {
@@ -56,6 +57,7 @@ fn main() -> Status {
                     Key::Special(ScanCode::ESCAPE) => should_quit = true,
                     Key::Printable(c) => match char::from(c) {
                         'q' | 'Q' => should_quit = true,
+                        ' ' => paused = !paused,
                         _ => {}
                     },
                     _ => {}
@@ -67,15 +69,17 @@ fn main() -> Status {
             break;
         }
 
-        let frame = water.update_and_render(tick);
-        gop.blt(BltOp::BufferToVideo {
-            buffer: frame,
-            src: BltRegion::Full,
-            dest: (0, 0),
-            dims: (width, height),
-        })
-        .unwrap();
-        tick = tick.wrapping_add(1);
+        if !paused {
+            let frame = water.update_and_render(tick);
+            gop.blt(BltOp::BufferToVideo {
+                buffer: frame,
+                src: BltRegion::Full,
+                dest: (0, 0),
+                dims: (width, height),
+            })
+            .unwrap();
+            tick = tick.wrapping_add(1);
+        }
 
         boot::stall(Duration::from_millis(16)); // ~60 FPS cap
     }
