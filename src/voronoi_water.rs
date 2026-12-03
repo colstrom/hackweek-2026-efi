@@ -6,6 +6,8 @@ use alloc::vec::Vec;
 
 use uefi::proto::console::gop::BltPixel;
 
+const VIRTUAL_WIDTH: i32 = 800;
+
 #[derive(Clone, Copy)]
 struct Seed {
     x: i32,
@@ -17,19 +19,25 @@ struct Seed {
 pub struct VoronoiWater {
     width: usize,
     height: usize,
+    virtual_height: i32,
+    step: usize,
     seeds: [Seed; 24],
     backbuffer: Vec<BltPixel>,
 }
 
 impl VoronoiWater {
     pub fn new(width: usize, height: usize) -> Self {
+        let virtual_height = ((height as i64 * VIRTUAL_WIDTH as i64) / width.max(1) as i64) as i32;
+        // Scale block size at high resolutions (2x2 up to ~1080p, 3x3 at 1440p, 4x4 at 4K)
+        let step = (width / 800).clamp(2, 4);
+
         let mut seeds = [Seed { x: 0, y: 0, vx: 0, vy: 0 }; 24];
         let mut rng: u32 = 0x1337_CAFE;
         for s in seeds.iter_mut() {
             rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
-            s.x = (rng % width as u32) as i32;
+            s.x = (rng % VIRTUAL_WIDTH as u32) as i32;
             rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
-            s.y = (rng % height as u32) as i32;
+            s.y = (rng % virtual_height.max(1) as u32) as i32;
             s.vx = ((rng >> 8) % 5) as i32 - 2;
             s.vy = ((rng >> 16) % 5) as i32 - 2;
             if s.vx == 0 {
@@ -39,32 +47,40 @@ impl VoronoiWater {
                 s.vy = -1;
             }
         }
+
         Self {
             width,
             height,
+            virtual_height,
+            step,
             seeds,
             backbuffer: alloc::vec![BltPixel::new(0, 0, 0); width * height],
         }
     }
 
     pub fn update_and_render(&mut self, tick: i32) -> &[BltPixel] {
-        // 1. Move seed points and bounce off screen edges
+        // 1. Move seeds in resolution-independent virtual coordinates
         for s in self.seeds.iter_mut() {
             s.x += s.vx;
             s.y += s.vy;
-            if s.x <= 0 || s.x >= self.width as i32 {
+            if s.x <= 0 || s.x >= VIRTUAL_WIDTH {
                 s.vx = -s.vx;
             }
-            if s.y <= 0 || s.y >= self.height as i32 {
+            if s.y <= 0 || s.y >= self.virtual_height {
                 s.vy = -s.vy;
             }
         }
 
-        // 2. Render in 2x2 blocks for 4x speed boost on high-res GOP modes
-        for y in (0..self.height).step_by(2) {
-            for x in (0..self.width).step_by(2) {
-                let px = x as i32;
-                let py = y as i32;
+        // Fixed-point 16.16 scale factor from screen pixels -> virtual coordinates
+        let scale_fp = ((VIRTUAL_WIDTH as i64) << 16) / self.width.max(1) as i64;
+        let step = self.step;
+
+        // 2. Render in adaptive step x step blocks
+        for y in (0..self.height).step_by(step) {
+            let py = ((y as i64 * scale_fp) >> 16) as i32;
+
+            for x in (0..self.width).step_by(step) {
+                let px = ((x as i64 * scale_fp) >> 16) as i32;
                 let mut d1 = i32::MAX;
                 let mut d2 = i32::MAX;
                 let mut nearest_dx = 0;
@@ -86,7 +102,7 @@ impl VoronoiWater {
                     }
                 }
 
-                // 3. Displace coordinates using the vector from the nearest cell
+                // 3. Displace coordinates & compute caustics in virtual space
                 let disp_x = px + (nearest_dx >> 2);
                 let disp_y = py + (nearest_dy >> 2);
 
@@ -102,18 +118,12 @@ impl VoronoiWater {
                 let b = (140 + wave + foam).min(255) as u8;
                 let pixel = BltPixel::new(r, g, b);
 
-                // Write 2x2 block
-                let row0 = y * self.width + x;
-                self.backbuffer[row0] = pixel;
-                if x + 1 < self.width {
-                    self.backbuffer[row0 + 1] = pixel;
-                }
-                if y + 1 < self.height {
-                    let row1 = (y + 1) * self.width + x;
-                    self.backbuffer[row1] = pixel;
-                    if x + 1 < self.width {
-                        self.backbuffer[row1 + 1] = pixel;
-                    }
+                // Write step x step block clamped to screen bounds
+                let max_dy = step.min(self.height - y);
+                let max_dx = step.min(self.width - x);
+                for dy in 0..max_dy {
+                    let row = (y + dy) * self.width + x;
+                    self.backbuffer[row..row + max_dx].fill(pixel);
                 }
             }
         }
