@@ -82,6 +82,14 @@ fn main() -> Status {
                             let next = water.cycle_palette();
                             log::info!("Palette: {next:?}");
                         }
+                        ',' | '<' => {
+                            let count = water.adjust_seed_count(-4);
+                            log::info!("Seeds: {count}");
+                        }
+                        '.' | '>' => {
+                            let count = water.adjust_seed_count(4);
+                            log::info!("Seeds: {count}");
+                        }
                         _ => {}
                     },
                     _ => {}

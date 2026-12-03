@@ -9,6 +9,9 @@ pub use palette::Palette;
 use uefi::proto::console::gop::BltPixel;
 
 const VIRTUAL_WIDTH: i32 = 800;
+const DEFAULT_SEEDS: usize = 24;
+const MIN_SEEDS: usize = 4;
+const MAX_SEEDS: usize = 64;
 
 #[derive(Clone, Copy)]
 struct Seed {
@@ -18,38 +21,42 @@ struct Seed {
     vy: i32,
 }
 
+impl Seed {
+    fn random(rng: &mut u32, virtual_height: i32) -> Self {
+        *rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
+        let x = (*rng % VIRTUAL_WIDTH as u32) as i32;
+        *rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
+        let y = (*rng % virtual_height.max(1) as u32) as i32;
+        let mut vx = ((*rng >> 8) % 5) as i32 - 2;
+        let mut vy = ((*rng >> 16) % 5) as i32 - 2;
+        if vx == 0 {
+            vx = 1;
+        }
+        if vy == 0 {
+            vy = -1;
+        }
+        Self { x, y, vx, vy }
+    }
+}
+
 pub struct VoronoiWater {
     width: usize,
     height: usize,
     virtual_height: i32,
     step: usize,
     palette: Palette,
-    seeds: [Seed; 24],
+    rng: u32,
+    seeds: Vec<Seed>,
     backbuffer: Vec<BltPixel>,
 }
 
 impl VoronoiWater {
     pub fn new(width: usize, height: usize) -> Self {
         let virtual_height = ((height as i64 * VIRTUAL_WIDTH as i64) / width.max(1) as i64) as i32;
-        // Scale block size at high resolutions (2x2 up to ~1080p, 3x3 at 1440p, 4x4 at 4K)
         let step = (width / 800).clamp(2, 4);
 
-        let mut seeds = [Seed { x: 0, y: 0, vx: 0, vy: 0 }; 24];
         let mut rng: u32 = 0x1337_CAFE;
-        for s in seeds.iter_mut() {
-            rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
-            s.x = (rng % VIRTUAL_WIDTH as u32) as i32;
-            rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
-            s.y = (rng % virtual_height.max(1) as u32) as i32;
-            s.vx = ((rng >> 8) % 5) as i32 - 2;
-            s.vy = ((rng >> 16) % 5) as i32 - 2;
-            if s.vx == 0 {
-                s.vx = 1;
-            }
-            if s.vy == 0 {
-                s.vy = -1;
-            }
-        }
+        let seeds = (0..DEFAULT_SEEDS).map(|_| Seed::random(&mut rng, virtual_height)).collect();
 
         Self {
             width,
@@ -57,9 +64,22 @@ impl VoronoiWater {
             virtual_height,
             step,
             palette: Palette::default(),
+            rng,
             seeds,
             backbuffer: alloc::vec![BltPixel::new(0, 0, 0); width * height],
         }
+    }
+
+    pub fn adjust_seed_count(&mut self, delta: isize) -> usize {
+        let target = (self.seeds.len() as isize + delta).clamp(MIN_SEEDS as isize, MAX_SEEDS as isize) as usize;
+        if target < self.seeds.len() {
+            self.seeds.truncate(target);
+        } else {
+            while self.seeds.len() < target {
+                self.seeds.push(Seed::random(&mut self.rng, self.virtual_height));
+            }
+        }
+        self.seeds.len()
     }
 
     pub fn set_palette(&mut self, palette: Palette) {
