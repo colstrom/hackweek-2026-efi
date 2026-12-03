@@ -4,8 +4,10 @@
 #![no_std]
 #![no_main]
 
+extern crate alloc;
 mod voronoi_water;
 
+use alloc::vec::Vec;
 use core::time::Duration;
 
 use uefi::prelude::*;
@@ -30,11 +32,25 @@ fn main() -> Status {
         &0u16.to_le_bytes(),
     );
 
-    // Locate Graphics Output Protocol (GOP) and use native resolution
+    // Locate Graphics Output Protocol (GOP)
     let gop_handle = boot::get_handle_for_protocol::<GraphicsOutput>().unwrap();
     let mut gop = boot::open_protocol_exclusive::<GraphicsOutput>(gop_handle).unwrap();
 
-    let (width, height) = gop.current_mode_info().resolution();
+    // Collect available modes (sorted and deduplicated by resolution)
+    let mut modes: Vec<_> = gop.modes().collect();
+    modes.sort_by_key(|m| m.info().resolution());
+    modes.dedup_by_key(|m| m.info().resolution());
+
+    log::info!("Detected {} GOP modes:", modes.len());
+    for (index, mode) in modes.iter().enumerate() {
+        let (width, height) = mode.info().resolution();
+        log::info!("  [{index}] {width}x{height} ({:?})", mode.info().pixel_format());
+    }
+
+    let resolution = gop.current_mode_info().resolution();
+    let mut mode = modes.iter().position(|m| m.info().resolution() == resolution).unwrap_or(0);
+
+    let (mut width, mut height) = resolution;
     let mut water = VoronoiWater::new(width, height);
 
     let mut tick: i32 = 0;
@@ -43,6 +59,8 @@ fn main() -> Status {
     let mut should_quit = false;
 
     loop {
+        let mut mode_delta: isize = 0;
+
         system::with_stdin(|stdin| {
             while let Ok(Some(key)) = stdin.read_key() {
                 match key {
@@ -52,6 +70,8 @@ fn main() -> Status {
                         ' ' => paused = !paused,
                         '+' | '=' => speed = (speed + 1).min(8),
                         '-' => speed = (speed - 1).max(0),
+                        ']' => mode_delta += 1,
+                        '[' => mode_delta -= 1,
                         _ => {}
                     },
                     _ => {}
@@ -61,6 +81,20 @@ fn main() -> Status {
 
         if should_quit {
             break;
+        }
+
+        if mode_delta != 0 && !modes.is_empty() {
+            let len = modes.len() as isize;
+            mode = (mode as isize + mode_delta).rem_euclid(len) as usize;
+
+            {
+                let (width, height) = modes[mode].info().resolution();
+                log::info!("Switching to mode [{mode}]: {width}x{height}");
+            }
+
+            gop.set_mode(&modes[mode]).unwrap();
+            (width, height) = gop.current_mode_info().resolution();
+            water = VoronoiWater::new(width, height);
         }
 
         if !paused {
