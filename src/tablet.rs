@@ -7,6 +7,7 @@ use core::sync::atomic::AtomicU64;
 use core::sync::atomic::Ordering;
 
 pub(crate) use pointer_state::PointerState;
+use uefi::Handle;
 use uefi::Status;
 use uefi::boot;
 use uefi::boot::OpenProtocolParams;
@@ -41,74 +42,71 @@ pub(crate) struct UsbTablet {
 
 impl UsbTablet {
     /// Discover and claim QEMU's USB HID tablet (`0x03/0x00/0x00`) without touching `Input` (`usb-kbd`).
-    #[allow(unsafe_code)]
     pub(crate) fn claim() -> Option<Self> {
-        let usb_handles = boot::find_handles::<UsbIo>().ok()?;
-        for handle in usb_handles {
-            let params = OpenProtocolParams {
-                handle,
-                agent: boot::image_handle(),
-                controller: None,
-            };
-            if boot::test_protocol::<Input>(params) == Ok(true) {
-                continue;
-            }
+        boot::find_handles::<UsbIo>().ok()?.into_iter().find_map(Self::try_claim_handle)
+    }
 
-            let Ok(mut usb) = boot::open_protocol_exclusive::<UsbIo>(handle) else {
-                continue;
-            };
-            let (Ok(dev), Ok(iface)) = (usb.device_descriptor(), usb.interface_descriptor()) else {
-                continue;
-            };
-
-            if iface.interface_class == 0x03
-                && iface.interface_subclass == 0x00
-                && iface.interface_protocol == 0x00
-                && iface.num_endpoints > 0
-            {
-                if let Ok(ep) = usb.endpoint_descriptor(0) {
-                    let vid = dev.id_vendor;
-                    let pid = dev.id_product;
-                    let ep_addr = ep.endpoint_address;
-                    let max_pkt = ep.max_packet_size as usize;
-                    let interval = (ep.interval as usize).max(4);
-
-                    // SAFETY: `UsbIo` is `#[repr(transparent)]` over `UsbIoProtocol`.
-                    let raw_usb: *mut UsbIoProtocol = (&mut *usb as *mut UsbIo).cast();
-                    let status = unsafe {
-                        ((*raw_usb).async_interrupt_transfer)(
-                            raw_usb,
-                            ep_addr,
-                            true.into(),
-                            interval,
-                            max_pkt,
-                            Some(tablet_irq_callback),
-                            core::ptr::null_mut(),
-                        )
-                    };
-
-                    if status == Status::SUCCESS {
-                        log::info!(
-                            "Claimed USB HID tablet vid={:#06x} pid={:#06x} ep={:#04x} max_pkt={} interval={}ms",
-                            vid,
-                            pid,
-                            ep_addr,
-                            max_pkt,
-                            interval,
-                        );
-                        return Some(Self {
-                            usb,
-                            ep_addr,
-                            max_pkt,
-                            interval,
-                        });
-                    } else {
-                        log::warn!("async_interrupt_transfer failed: {:?}", status);
-                    }
-                }
-            }
+    #[allow(unsafe_code)]
+    fn try_claim_handle(handle: Handle) -> Option<Self> {
+        let params = OpenProtocolParams {
+            handle,
+            agent: boot::image_handle(),
+            controller: None,
+        };
+        if boot::test_protocol::<Input>(params) == Ok(true) {
+            return None;
         }
-        None
+
+        let mut usb = boot::open_protocol_exclusive::<UsbIo>(handle).ok()?;
+        let dev = usb.device_descriptor().ok()?;
+        let iface = usb.interface_descriptor().ok()?;
+
+        if iface.interface_class != 0x03 || iface.interface_subclass != 0x00 || iface.interface_protocol != 0x00 || iface.num_endpoints == 0
+        {
+            return None;
+        }
+
+        let ep = usb.endpoint_descriptor(0).ok()?;
+        // Copy fields out of the `#[repr(packed)]` USB device descriptor before taking references in `log::info!`.
+        let vid = dev.id_vendor;
+        let pid = dev.id_product;
+        let ep_addr = ep.endpoint_address;
+        let max_pkt = ep.max_packet_size as usize;
+        let interval = (ep.interval as usize).max(4);
+
+        // SAFETY: `UsbIo` is `#[repr(transparent)]` over `UsbIoProtocol`.
+        let raw_usb: *mut UsbIoProtocol = (&mut *usb as *mut UsbIo).cast();
+        let status = unsafe {
+            ((*raw_usb).async_interrupt_transfer)(
+                raw_usb,
+                ep_addr,
+                true.into(),
+                interval,
+                max_pkt,
+                Some(tablet_irq_callback),
+                core::ptr::null_mut(),
+            )
+        };
+
+        if status != Status::SUCCESS {
+            log::warn!("async_interrupt_transfer failed: {:?}", status);
+            return None;
+        }
+
+        log::info!(
+            "Claimed USB HID tablet vid={:#06x} pid={:#06x} ep={:#04x} max_pkt={} interval={}ms",
+            vid,
+            pid,
+            ep_addr,
+            max_pkt,
+            interval,
+        );
+        Some(Self {
+            usb,
+            ep_addr,
+            max_pkt,
+            interval,
+        })
     }
 
     /// Returns `Some(TabletReport)` if a new HID packet arrived since the last poll.
