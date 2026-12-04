@@ -41,7 +41,7 @@ fn fill_glyph_scaled(
     }
 }
 
-pub(crate) fn draw_banner(buffer: &mut [BltPixel], width: usize, height: usize, text: &str) {
+fn draw_strip(buffer: &mut [BltPixel], width: usize, height: usize, text: &str, bottom: bool) {
     if width == 0 || height == 0 {
         return;
     }
@@ -53,9 +53,10 @@ pub(crate) fn draw_banner(buffer: &mut [BltPixel], width: usize, height: usize, 
 
     let box_w = (text.len() * char_w + pad * 2).min(width);
     let box_h = (char_h + pad * 2).min(height);
+    let top_y = if bottom { height.saturating_sub(box_h) } else { 0 };
 
-    // 1. Deep translucent backdrop (~18% brightness) + crisp bottom accent border
-    for y in 0..box_h {
+    // 1. Deep translucent backdrop (~18% brightness) + crisp accent border
+    for y in top_y..(top_y + box_h).min(height) {
         let row = y * width;
         for px in &mut buffer[row..row + box_w] {
             px.red = (px.red >> 3) + (px.red >> 4);
@@ -64,7 +65,8 @@ pub(crate) fn draw_banner(buffer: &mut [BltPixel], width: usize, height: usize, 
         }
     }
     if box_h > 0 {
-        let border_row = (box_h - 1) * width;
+        let border_y = if bottom { top_y } else { box_h - 1 };
+        let border_row = border_y * width;
         buffer[border_row..border_row + box_w].fill(BltPixel::new(110, 145, 185));
     }
 
@@ -72,6 +74,7 @@ pub(crate) fn draw_banner(buffer: &mut [BltPixel], width: usize, height: usize, 
     let shadow = BltPixel::new(6, 10, 18);
     let fg = BltPixel::new(248, 250, 255);
     let shadow_offset = (scale / 2).max(1);
+    let text_y = top_y + pad;
 
     for (idx, byte) in text.bytes().enumerate() {
         let base_x = pad + idx * char_w;
@@ -84,11 +87,19 @@ pub(crate) fn draw_banner(buffer: &mut [BltPixel], width: usize, height: usize, 
             width,
             height,
             base_x + shadow_offset,
-            pad + shadow_offset,
+            text_y + shadow_offset,
             bitmap,
             scale,
             shadow,
         );
-        fill_glyph_scaled(buffer, width, height, base_x, pad, bitmap, scale, fg);
+        fill_glyph_scaled(buffer, width, height, base_x, text_y, bitmap, scale, fg);
     }
+}
+
+pub(crate) fn draw_top_banner(buffer: &mut [BltPixel], width: usize, height: usize, text: &str) {
+    draw_strip(buffer, width, height, text, false);
+}
+
+pub(crate) fn draw_bottom_banner(buffer: &mut [BltPixel], width: usize, height: usize, text: &str) {
+    draw_strip(buffer, width, height, text, true);
 }

@@ -30,10 +30,20 @@ use voronoi_water::VoronoiWater;
 
 pub(crate) const VIRTUAL_WIDTH: usize = 800;
 
+#[cfg(target_arch = "aarch64")]
+const TARGET_ARCH: &str = "aarch64";
+#[cfg(target_arch = "x86_64")]
+const TARGET_ARCH: &str = "x86_64";
+#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+const TARGET_ARCH: &str = "unknown";
+
 #[entry]
 fn main() -> Status {
     uefi::helpers::init().unwrap();
     nvram::disable_boot_timeout();
+
+    let uefi_revision = system::uefi_revision();
+    let firmware_vendor = system::firmware_vendor();
 
     // Locate Graphics Output Protocol (GOP)
     let gop_handle = boot::get_handle_for_protocol::<GraphicsOutput>().unwrap();
@@ -152,10 +162,10 @@ fn main() -> Status {
             water.render(&mut backbuffer, tick);
 
             if show_hud {
-                let mut line = StackBuf::<96>::new();
+                let mut top = StackBuf::<96>::new();
                 let state = if paused { "PAUSED" } else { "RUN" };
                 let _ = write!(
-                    line,
+                    top,
                     "{}x{} | {:?} | SEEDS:{} | SPD:{} | {} | [H] HUD",
                     width,
                     height,
@@ -164,7 +174,18 @@ fn main() -> Status {
                     speed,
                     state,
                 );
-                hud::draw_banner(&mut backbuffer, width, height, line.as_str());
+                hud::draw_top_banner(&mut backbuffer, width, height, top.as_str());
+
+                let mut bottom = StackBuf::<112>::new();
+                let _ = write!(
+                    bottom,
+                    "{} | UEFI {}.{} ({}) | LMB:SPAWN RMB:WAVE WHEEL:SEEDS",
+                    TARGET_ARCH,
+                    uefi_revision.major(),
+                    uefi_revision.minor(),
+                    firmware_vendor,
+                );
+                hud::draw_bottom_banner(&mut backbuffer, width, height, bottom.as_str());
             }
 
             if pointer.visible {
