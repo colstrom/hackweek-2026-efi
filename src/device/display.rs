@@ -12,6 +12,7 @@ use uefi::proto::console::gop::Mode;
 
 use crate::nvram;
 
+/// UEFI Graphics Output Protocol (`GOP`) framebuffer and video-mode controller.
 pub(crate) struct Display {
     gop: ScopedProtocol<GraphicsOutput>,
     modes: Vec<Mode>,
@@ -22,6 +23,7 @@ pub(crate) struct Display {
 }
 
 impl Display {
+    /// Open `GOP`, deduplicate video modes, restore any saved NVRAM resolution, and allocate the backbuffer.
     pub(crate) fn init() -> Self {
         let handle = boot::get_handle_for_protocol::<GraphicsOutput>().unwrap();
         let mut gop = boot::open_protocol_exclusive::<GraphicsOutput>(handle).unwrap();
@@ -58,14 +60,17 @@ impl Display {
         }
     }
 
+    /// Return the active framebuffer `(width, height)` in pixels.
     pub(crate) fn resolution(&self) -> (usize, usize) {
         (self.width, self.height)
     }
 
+    /// Borrow the mutable CPU backbuffer for software rendering.
     pub(crate) fn backbuffer_mut(&mut self) -> &mut [BltPixel] {
         &mut self.backbuffer
     }
 
+    /// Switch to the video mode offset by `delta`, persisting the new resolution to NVRAM.
     pub(crate) fn step_mode(&mut self, delta: isize) -> bool {
         if delta == 0 || self.modes.is_empty() {
             return false;
@@ -84,6 +89,7 @@ impl Display {
         true
     }
 
+    /// Blit the rendered backbuffer to the UEFI display surface.
     pub(crate) fn present(&mut self) {
         self.gop
             .blt(BltOp::BufferToVideo {

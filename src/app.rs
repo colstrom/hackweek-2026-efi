@@ -25,6 +25,7 @@ const TARGET_ARCH: &str = "x86_64";
 #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
 const TARGET_ARCH: &str = "unknown";
 
+/// Top-level application state coordinating UEFI devices, simulation stepping, and HUD rendering.
 pub(crate) struct App {
     display: Display,
     clock: FrameClock,
@@ -41,6 +42,7 @@ pub(crate) struct App {
 }
 
 impl App {
+    /// Initialize display, hardware clock, USB HID tablet, and persisted NVRAM settings.
     pub(crate) fn init() -> Self {
         let display = Display::init();
         let (width, height) = display.resolution();
@@ -61,6 +63,7 @@ impl App {
         }
     }
 
+    /// Run the main event and render loop until the user requests exit.
     pub(crate) fn run(&mut self) {
         loop {
             let mut dirty = !self.paused;

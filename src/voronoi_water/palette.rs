@@ -2,6 +2,7 @@
 
 use uefi::proto::console::gop::BltPixel;
 
+/// Color theme used to shade procedural water waves and caustic ridges.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum Palette {
     #[default]
@@ -12,6 +13,7 @@ pub(crate) enum Palette {
 }
 
 impl Palette {
+    /// Advance to the next color palette in sequence.
     pub(crate) fn next(self) -> Self {
         match self {
             Self::Ocean => Self::Lava,
@@ -21,6 +23,7 @@ impl Palette {
         }
     }
 
+    /// Map procedural wave intensity (`0..=63`) and caustic ridge foam (`0..=180`) to a GOP pixel.
     #[inline]
     pub(crate) fn shade(self, wave: i32, foam: i32) -> BltPixel {
         let (r, g, b) = match self {

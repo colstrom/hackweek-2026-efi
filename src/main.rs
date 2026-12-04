@@ -15,6 +15,7 @@ mod voronoi_water;
 use app::App;
 use uefi::prelude::*;
 
+/// Resolution-independent horizontal coordinate space shared by the water shader and pointer state.
 pub(crate) const VIRTUAL_WIDTH: usize = 800;
 
 #[entry]

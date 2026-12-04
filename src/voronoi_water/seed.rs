@@ -2,6 +2,7 @@
 
 use super::VIRTUAL_W;
 
+/// Moving Voronoi cell center in virtual shader coordinates.
 #[derive(Clone, Copy)]
 pub(super) struct Seed {
     pub(super) x: i32,
@@ -11,6 +12,7 @@ pub(super) struct Seed {
 }
 
 impl Seed {
+    /// Spawn a seed at a pseudo-random virtual position and non-zero velocity.
     pub(super) fn random(rng: &mut u32, virtual_height: i32) -> Self {
         *rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
         let x = (*rng % VIRTUAL_W as u32) as i32;
@@ -19,6 +21,7 @@ impl Seed {
         Self::at(x, y, rng)
     }
 
+    /// Spawn a seed at `(x, y)` with a pseudo-random initial velocity.
     pub(super) fn at(x: i32, y: i32, rng: &mut u32) -> Self {
         *rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
         let mut vx = ((*rng >> 8) % 5) as i32 - 2;
@@ -32,6 +35,7 @@ impl Seed {
         Self { x, y, vx, vy }
     }
 
+    /// Apply a radial velocity impulse away from `(cx, cy)` when within `radius`.
     pub(super) fn repel_from(&mut self, cx: i32, cy: i32, radius: i32, shift: u32) {
         let dx = self.x - cx;
         let dy = self.y - cy;
@@ -42,6 +46,7 @@ impl Seed {
         }
     }
 
+    /// Nudge position by 1 virtual unit away from `(cx, cy)` when within `radius`.
     pub(super) fn nudge_from(&mut self, cx: i32, cy: i32, radius: i32, virtual_height: i32) {
         let dx = self.x - cx;
         let dy = self.y - cy;
@@ -52,6 +57,7 @@ impl Seed {
         }
     }
 
+    /// Step position, bounce off virtual screen bounds, and damp boosted velocities back to cruising speed.
     pub(super) fn advance(&mut self, virtual_height: i32) {
         self.x += self.vx;
         self.y += self.vy;

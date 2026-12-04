@@ -25,6 +25,7 @@ fn fill_block(target: &mut [BltPixel], width: usize, height: usize, x: usize, y:
     }
 }
 
+/// Real-time procedural Voronoi water caustics simulation and software renderer.
 pub(crate) struct VoronoiWater {
     width: usize,
     height: usize,
@@ -36,6 +37,7 @@ pub(crate) struct VoronoiWater {
 }
 
 impl VoronoiWater {
+    /// Initialize a new water simulation sized for a `width x height` framebuffer.
     pub(crate) fn new(width: usize, height: usize) -> Self {
         let virtual_height = ((height as i64 * VIRTUAL_W as i64) / width.max(1) as i64) as i32;
         // Scale block size at high resolutions (2x2 up to ~1080p, 3x3 at 1440p, 4x4 at 4K)
@@ -55,10 +57,12 @@ impl VoronoiWater {
         }
     }
 
+    /// Return the active number of Voronoi seeds.
     pub(crate) fn seed_count(&self) -> usize {
         self.seeds.len()
     }
 
+    /// Adjust the active seed count by `delta`, clamped to `MIN_SEEDS..=MAX_SEEDS`.
     pub(crate) fn adjust_seed_count(&mut self, delta: isize) -> usize {
         let target = (self.seeds.len() as isize + delta).clamp(MIN_SEEDS as isize, MAX_SEEDS as isize) as usize;
         if target < self.seeds.len() {
@@ -103,21 +107,24 @@ impl VoronoiWater {
         }
     }
 
+    /// Return the active color palette.
     pub(crate) fn palette(&self) -> Palette {
         self.palette
     }
 
+    /// Switch directly to `palette`.
     pub(crate) fn set_palette(&mut self, palette: Palette) {
         self.palette = palette;
     }
 
+    /// Cycle to the next color palette and return it.
     pub(crate) fn cycle_palette(&mut self) -> Palette {
         self.palette = self.palette.next();
         self.palette
     }
 
+    /// Advance all Voronoi seeds by one simulation tick.
     pub(crate) fn step(&mut self) {
-        // 1. Move seeds in resolution-independent virtual coordinates
         for s in self.seeds.iter_mut() {
             s.advance(self.virtual_height);
         }
@@ -129,7 +136,6 @@ impl VoronoiWater {
         let mut nearest_dx = 0;
         let mut nearest_dy = 0;
 
-        // Find closest (d1) and second-closest (d2) seed squared
         for s in self.seeds.iter() {
             let dx = px - s.x;
             let dy = py - s.y;
@@ -145,26 +151,20 @@ impl VoronoiWater {
             }
         }
 
-        // Displace coordinates & compute caustics in virtual space
         let disp_x = px + (nearest_dx >> 2);
         let disp_y = py + (nearest_dy >> 2);
-
-        // Procedural background wave pattern warped by Voronoi displacement
         let wave = ((disp_x + tick) ^ (disp_y - tick)) & 0x3F;
-
-        // Edge highlight (caustic ridge) where d1 and d2 are close
         let edge = (d2 - d1).clamp(0, 4096) >> 5;
         let foam = if edge < 18 { (18 - edge) * 10 } else { 0 };
 
         self.palette.shade(wave, foam)
     }
 
+    /// Render the Voronoi caustics field into `target` using adaptive `step x step` pixel blocks.
     pub(crate) fn render(&self, target: &mut [BltPixel], tick: i32) {
-        // Fixed-point 16.16 scale factor from screen pixels -> virtual coordinates
         let scale_fp = ((VIRTUAL_W as i64) << 16) / self.width.max(1) as i64;
         let step = self.step;
 
-        // 2. Render in adaptive step x step blocks
         for y in (0..self.height).step_by(step) {
             let py = ((y as i64 * scale_fp) >> 16) as i32;
 
@@ -176,10 +176,9 @@ impl VoronoiWater {
         }
     }
 
+    /// Resize the simulation viewport and rescale seed coordinates proportionally.
     pub(crate) fn resize(&mut self, width: usize, height: usize) {
         let new_virtual_height = ((height as i64 * VIRTUAL_W as i64) / width.max(1) as i64).max(1) as i32;
-
-        // Rescale seed Y positions proportionally so aspect-ratio switches stay seamless
         let old_vh = self.virtual_height.max(1) as i64;
         for s in self.seeds.iter_mut() {
             s.y = ((s.y as i64 * new_virtual_height as i64) / old_vh).clamp(0, new_virtual_height as i64) as i32;

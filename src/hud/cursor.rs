@@ -24,6 +24,7 @@ const CURSOR_ROWS: [(u16, u16); CURSOR_H] = [
     (0x00C, 0x000),
 ];
 
+/// Render a resolution-scaled arrow cursor whose fill color reflects active left/right button presses.
 pub(crate) fn draw_cursor(
     backbuffer: &mut [BltPixel],
     width: usize,

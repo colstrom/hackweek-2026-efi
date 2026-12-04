@@ -12,7 +12,7 @@ const NV_ATTRS: VariableAttributes = VariableAttributes::from_bits_truncate(
     VariableAttributes::BOOTSERVICE_ACCESS.bits() | VariableAttributes::RUNTIME_ACCESS.bits() | VariableAttributes::NON_VOLATILE.bits(),
 );
 
-/// Persist 0-second boot timeout so future runs skip the TianoCore splash delay.
+/// Persist a 0-second boot timeout so future boots skip the firmware splash delay.
 pub(crate) fn disable_boot_timeout() {
     let _ = runtime::set_variable(cstr16!("Timeout"), &VariableVendor::GLOBAL_VARIABLE, NV_ATTRS, &0u16.to_le_bytes());
 }

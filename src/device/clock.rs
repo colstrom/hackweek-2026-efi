@@ -4,6 +4,7 @@ use core::time::Duration;
 
 use uefi::boot;
 
+/// Target frame-rate limiter stepping.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum FrameCap {
     Fps30,
@@ -15,6 +16,7 @@ pub(crate) enum FrameCap {
 }
 
 impl FrameCap {
+    /// Cycle to the next frame-rate limit preset.
     pub(crate) fn next(self) -> Self {
         match self {
             Self::Fps30 => Self::Fps60,
@@ -25,6 +27,7 @@ impl FrameCap {
         }
     }
 
+    /// Return the target frames per second, or `None` when uncapped.
     pub(crate) fn target_fps(self) -> Option<u64> {
         match self {
             Self::Fps30 => Some(30),
@@ -72,6 +75,7 @@ fn counter_freq_hz() -> u64 {
     }
 }
 
+/// High-resolution frame-time telemetry and frame-rate pacer backed by the CPU cycle counter.
 pub(crate) struct FrameClock {
     freq_hz: u64,
     frame_start: u64,
@@ -80,6 +84,7 @@ pub(crate) struct FrameClock {
 }
 
 impl FrameClock {
+    /// Calibrate the architectural cycle counter and start tracking frame durations.
     pub(crate) fn init() -> Self {
         let freq_hz = counter_freq_hz();
         log::info!("Hardware cycle counter calibrated at {} Hz", freq_hz);
@@ -121,6 +126,7 @@ impl FrameClock {
         }
     }
 
+    /// Return the smoothed frames per second.
     pub(crate) fn fps(&self) -> u32 {
         (1_000_000 / self.total_us.max(1)) as u32
     }

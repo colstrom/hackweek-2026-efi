@@ -99,10 +99,12 @@ fn draw_strip(buffer: &mut [BltPixel], width: usize, height: usize, text: &str, 
     }
 }
 
+/// Render a high-contrast status banner docked to the top-left edge of the framebuffer.
 pub(crate) fn draw_top_banner(buffer: &mut [BltPixel], width: usize, height: usize, text: &str) {
     draw_strip(buffer, width, height, text, false);
 }
 
+/// Render a high-contrast telemetry and controls banner docked to the bottom-left edge of the framebuffer.
 pub(crate) fn draw_bottom_banner(buffer: &mut [BltPixel], width: usize, height: usize, text: &str) {
     draw_strip(buffer, width, height, text, true);
 }
