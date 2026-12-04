@@ -13,4 +13,5 @@ pub(crate) enum Action {
     SetPalette(Palette),
     CyclePalette,
     AdjustSeeds(isize),
+    CycleFrameCap,
 }

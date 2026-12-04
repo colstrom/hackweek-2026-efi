@@ -7,6 +7,7 @@ use core::fmt::Write;
 use action::Action;
 use uefi::system;
 
+use crate::device::clock::FrameCap;
 use crate::device::clock::FrameClock;
 use crate::device::display::Display;
 use crate::device::keyboard;
@@ -26,6 +27,7 @@ const TARGET_ARCH: &str = "unknown";
 pub(crate) struct App {
     display: Display,
     clock: FrameClock,
+    frame_cap: FrameCap,
     tablet: Option<UsbTablet>,
     pointer: PointerState,
     water: VoronoiWater,
@@ -44,6 +46,7 @@ impl App {
         Self {
             display,
             clock: FrameClock::init(),
+            frame_cap: FrameCap::default(),
             tablet: UsbTablet::claim(),
             pointer: PointerState::default(),
             water: VoronoiWater::new(width, height),
@@ -81,7 +84,7 @@ impl App {
                 self.render();
             }
 
-            self.clock.pace(60);
+            self.clock.pace(self.frame_cap);
         }
     }
 
@@ -112,6 +115,10 @@ impl App {
             Action::AdjustSeeds(delta) => {
                 let count = self.water.adjust_seed_count(delta);
                 log::info!("Seeds: {count}");
+            }
+            Action::CycleFrameCap => {
+                self.frame_cap = self.frame_cap.next();
+                log::info!("Frame cap: {:?}", self.frame_cap);
             }
         }
     }
@@ -181,22 +188,24 @@ impl App {
         let state = if self.paused { "PAUSED" } else { "RUN" };
         let fps = self.clock.fps();
         let work = self.clock.work_tenths_ms();
+        let cap = self.frame_cap.target_fps();
         let backbuffer = self.display.backbuffer_mut();
 
-        let mut top = StackBuf::<112>::new();
+        let mut top = StackBuf::<128>::new();
         let _ = write!(
             top,
-            "{}x{} | {:?} | SEEDS:{} | SPD:{} | {} | {}FPS ({}.{}MS) | [H] HUD",
-            width,
-            height,
-            palette,
-            seeds,
-            self.speed,
-            state,
-            fps,
-            work / 10,
-            work % 10,
+            "{}x{} | {:?} | SEEDS:{} | SPD:{} | {} | ",
+            width, height, palette, seeds, self.speed, state
         );
+        match cap {
+            Some(target) => {
+                let _ = write!(top, "{}/{}FPS", fps, target);
+            }
+            None => {
+                let _ = write!(top, "{}FPS (MAX)", fps);
+            }
+        }
+        let _ = write!(top, " ({}.{}MS) | [H] HUD", work / 10, work % 10);
         hud::draw_top_banner(backbuffer, width, height, top.as_str());
         hud::draw_palette_swatches(backbuffer, width, height, palette);
 

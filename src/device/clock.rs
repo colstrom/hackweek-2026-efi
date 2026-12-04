@@ -4,6 +4,38 @@ use core::time::Duration;
 
 use uefi::boot;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(crate) enum FrameCap {
+    Fps30,
+    #[default]
+    Fps60,
+    Fps120,
+    Fps240,
+    Uncapped,
+}
+
+impl FrameCap {
+    pub(crate) fn next(self) -> Self {
+        match self {
+            Self::Fps30 => Self::Fps60,
+            Self::Fps60 => Self::Fps120,
+            Self::Fps120 => Self::Fps240,
+            Self::Fps240 => Self::Uncapped,
+            Self::Uncapped => Self::Fps30,
+        }
+    }
+
+    pub(crate) fn target_fps(self) -> Option<u64> {
+        match self {
+            Self::Fps30 => Some(30),
+            Self::Fps60 => Some(60),
+            Self::Fps120 => Some(120),
+            Self::Fps240 => Some(240),
+            Self::Uncapped => None,
+        }
+    }
+}
+
 #[allow(unsafe_code)]
 fn read_counter() -> u64 {
     #[cfg(target_arch = "aarch64")]
@@ -64,19 +96,21 @@ impl FrameClock {
         ((ticks as u128 * 1_000_000) / self.freq_hz as u128) as u64
     }
 
-    /// Sleep only the remaining budget to hit `target_fps`, accounting for EDK2's ~10ms timer granularity.
-    pub(crate) fn pace(&mut self, target_fps: u64) {
-        let target_us = 1_000_000 / target_fps.max(1);
+    /// Pace the frame to `cap` (if capped) and update smoothed work and total frame durations.
+    pub(crate) fn pace(&mut self, cap: FrameCap) {
         let work = self.elapsed_us_since(self.frame_start);
         self.work_us = (self.work_us * 7 + work) / 8;
 
-        // Leave a 2ms margin so EDK2 timer tick rounding doesn't push past the 16.6ms deadline.
-        let budget = target_us.saturating_sub(work + 2_000);
-        if budget >= 1_000 {
-            boot::stall(Duration::from_micros(budget));
-        }
-        while self.elapsed_us_since(self.frame_start) < target_us {
-            core::hint::spin_loop();
+        if let Some(target_fps) = cap.target_fps() {
+            let target_us = 1_000_000 / target_fps;
+            // Leave a 2ms margin so EDK2 timer tick rounding doesn't push past the deadline.
+            let budget = target_us.saturating_sub(work + 2_000);
+            if budget >= 1_000 {
+                boot::stall(Duration::from_micros(budget));
+            }
+            while self.elapsed_us_since(self.frame_start) < target_us {
+                core::hint::spin_loop();
+            }
         }
 
         let now = read_counter();
