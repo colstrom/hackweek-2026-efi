@@ -9,6 +9,7 @@ use action::Action;
 use uefi::boot;
 use uefi::system;
 
+use crate::device::clock::FrameClock;
 use crate::device::display::Display;
 use crate::device::keyboard;
 use crate::device::tablet::PointerState;
@@ -26,6 +27,7 @@ const TARGET_ARCH: &str = "unknown";
 
 pub(crate) struct App {
     display: Display,
+    clock: FrameClock,
     tablet: Option<UsbTablet>,
     pointer: PointerState,
     water: VoronoiWater,
@@ -43,6 +45,7 @@ impl App {
 
         Self {
             display,
+            clock: FrameClock::init(),
             tablet: UsbTablet::claim(),
             pointer: PointerState::default(),
             water: VoronoiWater::new(width, height),
@@ -81,6 +84,7 @@ impl App {
             }
 
             boot::stall(Duration::from_millis(16)); // ~60 FPS cap
+            self.clock.tick();
         }
     }
 
@@ -176,20 +180,21 @@ impl App {
         let uefi_revision = system::uefi_revision();
         let firmware_vendor = system::firmware_vendor();
         let palette = self.water.palette();
+        let seeds = self.water.seed_count();
+        let state = if self.paused { "PAUSED" } else { "RUN" };
+        let fps = self.clock.fps();
         let backbuffer = self.display.backbuffer_mut();
 
-        let mut top = StackBuf::<96>::new();
-        let state = if self.paused { "PAUSED" } else { "RUN" };
+        let mut top = StackBuf::<112>::new();
         let _ = write!(
             top,
-            "{}x{} | {:?} | SEEDS:{} | SPD:{} | {} | [H] HUD",
-            width,
-            height,
-            palette,
-            self.water.seed_count(),
-            self.speed,
-            state,
+            "{}x{} | {:?} | SEEDS:{} | SPD:{} | {}",
+            width, height, palette, seeds, self.speed, state
         );
+        if let Some(fps) = fps {
+            let _ = write!(top, " | {}FPS", fps);
+        }
+        let _ = write!(top, " | [H] HUD");
         hud::draw_top_banner(backbuffer, width, height, top.as_str());
         hud::draw_palette_swatches(backbuffer, width, height, palette);
 
