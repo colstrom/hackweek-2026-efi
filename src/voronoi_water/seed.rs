@@ -31,4 +31,33 @@ impl Seed {
         }
         Self { x, y, vx, vy }
     }
+
+    pub(super) fn repel_from(&mut self, cx: i32, cy: i32, radius: i32, shift: u32) {
+        let dx = self.x - cx;
+        let dy = self.y - cy;
+        let dist_sq = dx * dx + dy * dy;
+        if dist_sq > 0 && dist_sq < radius * radius {
+            self.vx = (self.vx + (dx >> shift)).clamp(-10, 10);
+            self.vy = (self.vy + (dy >> shift)).clamp(-10, 10);
+        }
+    }
+
+    pub(super) fn advance(&mut self, virtual_height: i32) {
+        self.x += self.vx;
+        self.y += self.vy;
+        if self.x <= 0 || self.x >= VIRTUAL_W {
+            self.vx = -self.vx;
+            self.x = self.x.clamp(0, VIRTUAL_W);
+        }
+        if self.y <= 0 || self.y >= virtual_height {
+            self.vy = -self.vy;
+            self.y = self.y.clamp(0, virtual_height);
+        }
+        if self.vx.abs() > 2 {
+            self.vx -= self.vx.signum();
+        }
+        if self.vy.abs() > 2 {
+            self.vy -= self.vy.signum();
+        }
+    }
 }

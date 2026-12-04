@@ -138,6 +138,9 @@ fn main() -> Status {
             if pointer.left_clicked {
                 water.spawn_seed(pointer.vx, pointer.vy);
             }
+            if pointer.right_clicked {
+                water.shockwave(pointer.vx, pointer.vy);
+            }
             dirty = true;
         }
 

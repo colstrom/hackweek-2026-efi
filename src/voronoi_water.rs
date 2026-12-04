@@ -72,6 +72,13 @@ impl VoronoiWater {
         self.seeds.push(Seed::at(x, y, &mut self.rng));
     }
 
+    /// Push nearby seeds outward from `(vx, vy)` to create a radial shockwave.
+    pub(crate) fn shockwave(&mut self, vx: i32, vy: i32) {
+        for s in self.seeds.iter_mut() {
+            s.repel_from(vx, vy, 220, 4);
+        }
+    }
+
     pub(crate) fn palette(&self) -> Palette {
         self.palette
     }
@@ -88,14 +95,7 @@ impl VoronoiWater {
     pub(crate) fn step(&mut self) {
         // 1. Move seeds in resolution-independent virtual coordinates
         for s in self.seeds.iter_mut() {
-            s.x += s.vx;
-            s.y += s.vy;
-            if s.x <= 0 || s.x >= VIRTUAL_W {
-                s.vx = -s.vx;
-            }
-            if s.y <= 0 || s.y >= self.virtual_height {
-                s.vy = -s.vy;
-            }
+            s.advance(self.virtual_height);
         }
     }
 
