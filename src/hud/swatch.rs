@@ -39,7 +39,7 @@ fn compute_layout(width: usize, height: usize) -> Option<SwatchLayout> {
 
     Some(SwatchLayout {
         start_x: width - total_w,
-        top_y: 0,
+        top_y: height - size,
         size,
         gap,
     })
@@ -54,7 +54,7 @@ fn fill_rect(buffer: &mut [BltPixel], width: usize, height: usize, x0: usize, y0
     }
 }
 
-/// Draw clickable palette selector swatches in the top-right corner of the HUD.
+/// Draw clickable palette selector swatches in the bottom-right corner of the HUD.
 pub(crate) fn draw_palette_swatches(buffer: &mut [BltPixel], width: usize, height: usize, active: Palette) {
     let Some(layout) = compute_layout(width, height) else {
         return;
@@ -78,7 +78,7 @@ pub(crate) fn draw_palette_swatches(buffer: &mut [BltPixel], width: usize, heigh
     }
 }
 
-/// Hit-test screen pixel coordinates `(px, py)` against the top-right palette swatches.
+/// Hit-test screen pixel coordinates `(px, py)` against the bottom-right palette swatches.
 pub(crate) fn hit_test_swatch(width: usize, height: usize, px: usize, py: usize) -> Option<Palette> {
     let layout = compute_layout(width, height)?;
     if py < layout.top_y || py >= layout.top_y + layout.size {
