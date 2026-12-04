@@ -16,6 +16,15 @@ const DEFAULT_SEEDS: usize = 24;
 const MIN_SEEDS: usize = 4;
 const MAX_SEEDS: usize = 64;
 
+fn fill_block(target: &mut [BltPixel], width: usize, height: usize, x: usize, y: usize, step: usize, pixel: BltPixel) {
+    let max_dy = step.min(height - y);
+    let max_dx = step.min(width - x);
+    for dy in 0..max_dy {
+        let row = (y + dy) * width + x;
+        target[row..row + max_dx].fill(pixel);
+    }
+}
+
 pub(crate) struct VoronoiWater {
     width: usize,
     height: usize,
@@ -106,6 +115,42 @@ impl VoronoiWater {
         }
     }
 
+    fn sample(&self, px: i32, py: i32, tick: i32) -> BltPixel {
+        let mut d1 = i32::MAX;
+        let mut d2 = i32::MAX;
+        let mut nearest_dx = 0;
+        let mut nearest_dy = 0;
+
+        // Find closest (d1) and second-closest (d2) seed squared
+        for s in self.seeds.iter() {
+            let dx = px - s.x;
+            let dy = py - s.y;
+            let dist_sq = dx * dx + dy * dy;
+
+            if dist_sq < d1 {
+                d2 = d1;
+                d1 = dist_sq;
+                nearest_dx = dx;
+                nearest_dy = dy;
+            } else if dist_sq < d2 {
+                d2 = dist_sq;
+            }
+        }
+
+        // Displace coordinates & compute caustics in virtual space
+        let disp_x = px + (nearest_dx >> 2);
+        let disp_y = py + (nearest_dy >> 2);
+
+        // Procedural background wave pattern warped by Voronoi displacement
+        let wave = ((disp_x + tick) ^ (disp_y - tick)) & 0x3F;
+
+        // Edge highlight (caustic ridge) where d1 and d2 are close
+        let edge = (d2 - d1).clamp(0, 4096) >> 5;
+        let foam = if edge < 18 { (18 - edge) * 10 } else { 0 };
+
+        self.palette.shade(wave, foam)
+    }
+
     pub(crate) fn render(&self, target: &mut [BltPixel], tick: i32) {
         // Fixed-point 16.16 scale factor from screen pixels -> virtual coordinates
         let scale_fp = ((VIRTUAL_W as i64) << 16) / self.width.max(1) as i64;
@@ -117,47 +162,8 @@ impl VoronoiWater {
 
             for x in (0..self.width).step_by(step) {
                 let px = ((x as i64 * scale_fp) >> 16) as i32;
-                let mut d1 = i32::MAX;
-                let mut d2 = i32::MAX;
-                let mut nearest_dx = 0;
-                let mut nearest_dy = 0;
-
-                // Find closest (d1) and second-closest (d2) seed squared
-                for s in self.seeds.iter() {
-                    let dx = px - s.x;
-                    let dy = py - s.y;
-                    let dist_sq = dx * dx + dy * dy;
-
-                    if dist_sq < d1 {
-                        d2 = d1;
-                        d1 = dist_sq;
-                        nearest_dx = dx;
-                        nearest_dy = dy;
-                    } else if dist_sq < d2 {
-                        d2 = dist_sq;
-                    }
-                }
-
-                // 3. Displace coordinates & compute caustics in virtual space
-                let disp_x = px + (nearest_dx >> 2);
-                let disp_y = py + (nearest_dy >> 2);
-
-                // Procedural background wave pattern warped by Voronoi displacement
-                let wave = ((disp_x + tick) ^ (disp_y - tick)) & 0x3F;
-
-                // Edge highlight (caustic ridge) where d1 and d2 are close
-                let edge = (d2 - d1).clamp(0, 4096) >> 5;
-                let foam = if edge < 18 { (18 - edge) * 10 } else { 0 };
-
-                let pixel = self.palette.shade(wave, foam);
-
-                // Write step x step block clamped to screen bounds
-                let max_dy = step.min(self.height - y);
-                let max_dx = step.min(self.width - x);
-                for dy in 0..max_dy {
-                    let row = (y + dy) * self.width + x;
-                    target[row..row + max_dx].fill(pixel);
-                }
+                let pixel = self.sample(px, py, tick);
+                fill_block(target, self.width, self.height, x, y, step, pixel);
             }
         }
     }
