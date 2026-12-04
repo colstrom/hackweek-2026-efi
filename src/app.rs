@@ -14,6 +14,7 @@ use crate::device::keyboard;
 use crate::device::tablet::PointerState;
 use crate::device::tablet::UsbTablet;
 use crate::hud;
+use crate::nvram;
 use crate::stack_buf::StackBuf;
 use crate::voronoi_water::VoronoiWater;
 
@@ -35,6 +36,7 @@ pub(crate) struct App {
     speed: i32,
     paused: bool,
     show_hud: bool,
+    invert_scroll: bool,
     should_quit: bool,
 }
 
@@ -54,6 +56,7 @@ impl App {
             speed: 1,
             paused: false,
             show_hud: true,
+            invert_scroll: nvram::load_invert_scroll(),
             should_quit: false,
         }
     }
@@ -99,6 +102,11 @@ impl App {
             }
             Action::TogglePause => self.paused = !self.paused,
             Action::ToggleHud => self.show_hud = !self.show_hud,
+            Action::ToggleInvertScroll => {
+                self.invert_scroll = !self.invert_scroll;
+                nvram::save_invert_scroll(self.invert_scroll);
+                log::info!("Invert scroll: {}", self.invert_scroll);
+            }
             Action::AdjustSpeed(delta) => self.speed = (self.speed + delta).clamp(0, 8),
             Action::StepMode(delta) => {
                 if self.display.step_mode(delta) {
@@ -133,7 +141,8 @@ impl App {
         }
 
         if self.pointer.wheel_delta != 0 {
-            self.water.adjust_seed_count(self.pointer.wheel_delta as isize * 2);
+            let sign = if self.invert_scroll { -2 } else { 2 };
+            self.water.adjust_seed_count(self.pointer.wheel_delta as isize * sign);
         }
         if self.pointer.middle_clicked {
             self.apply(Action::Reset);

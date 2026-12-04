@@ -36,3 +36,17 @@ pub(crate) fn save_resolution(width: usize, height: usize) {
     buf[4..].copy_from_slice(&(height as u32).to_le_bytes());
     let _ = runtime::set_variable(cstr16!("PreferredResolution"), &APP_VENDOR, NV_ATTRS, &buf);
 }
+
+/// Load whether scroll-wheel polarity is inverted from UEFI NVRAM (defaults to `false`).
+pub(crate) fn load_invert_scroll() -> bool {
+    let mut buf = [0u8; 1];
+    runtime::get_variable(cstr16!("InvertScroll"), &APP_VENDOR, &mut buf)
+        .map(|(data, _)| data.first().copied() == Some(1))
+        .unwrap_or(false)
+}
+
+/// Persist the scroll-wheel inversion preference to UEFI NVRAM.
+pub(crate) fn save_invert_scroll(invert: bool) {
+    let buf = [u8::from(invert)];
+    let _ = runtime::set_variable(cstr16!("InvertScroll"), &APP_VENDOR, NV_ATTRS, &buf);
+}

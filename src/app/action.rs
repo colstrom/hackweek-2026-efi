@@ -8,6 +8,7 @@ pub(crate) enum Action {
     Reset,
     TogglePause,
     ToggleHud,
+    ToggleInvertScroll,
     AdjustSpeed(i32),
     StepMode(isize),
     SetPalette(Palette),
