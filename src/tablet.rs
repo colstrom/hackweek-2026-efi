@@ -6,7 +6,7 @@ use core::ffi::c_void;
 use core::sync::atomic::AtomicU64;
 use core::sync::atomic::Ordering;
 
-pub use pointer_state::PointerState;
+pub(crate) use pointer_state::PointerState;
 use uefi::Status;
 use uefi::boot;
 use uefi::boot::OpenProtocolParams;
@@ -25,14 +25,14 @@ use uefi_raw::protocol::usb::io::UsbIoProtocol;
 static TABLET_STATE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TabletReport {
-    pub x: u16,
-    pub y: u16,
-    pub buttons: u8,
-    pub wheel: i8,
+pub(crate) struct TabletReport {
+    pub(crate) x: u16,
+    pub(crate) y: u16,
+    pub(crate) buttons: u8,
+    pub(crate) wheel: i8,
 }
 
-pub struct UsbTablet {
+pub(crate) struct UsbTablet {
     usb: ScopedProtocol<UsbIo>,
     ep_addr: u8,
     max_pkt: usize,
@@ -42,7 +42,7 @@ pub struct UsbTablet {
 impl UsbTablet {
     /// Discover and claim QEMU's USB HID tablet (`0x03/0x00/0x00`) without touching `Input` (`usb-kbd`).
     #[allow(unsafe_code)]
-    pub fn claim() -> Option<Self> {
+    pub(crate) fn claim() -> Option<Self> {
         let usb_handles = boot::find_handles::<UsbIo>().ok()?;
         for handle in usb_handles {
             let params = OpenProtocolParams {
@@ -112,7 +112,7 @@ impl UsbTablet {
     }
 
     /// Returns `Some(TabletReport)` if a new HID packet arrived since the last poll.
-    pub fn poll(&self) -> Option<TabletReport> {
+    pub(crate) fn poll(&self) -> Option<TabletReport> {
         let raw = TABLET_STATE.load(Ordering::Acquire);
         if (raw >> 63) == 0 {
             return None;
@@ -129,7 +129,7 @@ impl UsbTablet {
     }
 
     /// Drains any new HID report into `state`, returning `true` if the pointer moved, clicked, or scrolled.
-    pub fn update(&self, state: &mut PointerState, width: usize, height: usize) -> bool {
+    pub(crate) fn update(&self, state: &mut PointerState, width: usize, height: usize) -> bool {
         state.left_clicked = false;
         state.right_clicked = false;
         state.wheel_delta = 0;

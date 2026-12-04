@@ -6,6 +6,7 @@
 
 extern crate alloc;
 mod hud;
+mod stack_buf;
 mod tablet;
 mod voronoi_water;
 
@@ -13,6 +14,7 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 use core::time::Duration;
 
+use stack_buf::StackBuf;
 use tablet::PointerState;
 use tablet::UsbTablet;
 use uefi::prelude::*;
@@ -24,34 +26,10 @@ use uefi::proto::console::text::Key;
 use uefi::proto::console::text::ScanCode;
 use uefi::runtime::VariableAttributes;
 use uefi::runtime::VariableVendor;
+use voronoi_water::Palette;
 use voronoi_water::VoronoiWater;
 
-use crate::voronoi_water::Palette;
-
-struct StackBuf<const N: usize> {
-    buf: [u8; N],
-    len: usize,
-}
-
-impl<const N: usize> StackBuf<N> {
-    fn new() -> Self {
-        Self { buf: [0; N], len: 0 }
-    }
-
-    fn as_str(&self) -> &str {
-        core::str::from_utf8(&self.buf[..self.len]).unwrap_or("")
-    }
-}
-
-impl<const N: usize> Write for StackBuf<N> {
-    fn write_str(&mut self, s: &str) -> core::fmt::Result {
-        let bytes = s.as_bytes();
-        let take = bytes.len().min(N - self.len);
-        self.buf[self.len..self.len + take].copy_from_slice(&bytes[..take]);
-        self.len += take;
-        Ok(())
-    }
-}
+pub(crate) const VIRTUAL_WIDTH: usize = 800;
 
 #[entry]
 fn main() -> Status {

@@ -1,14 +1,15 @@
 // src/voronoi_water.rs
 
-extern crate alloc;
 mod palette;
 
 use alloc::vec::Vec;
 
-pub use palette::Palette;
+pub(crate) use palette::Palette;
 use uefi::proto::console::gop::BltPixel;
 
-const VIRTUAL_WIDTH: i32 = 800;
+use crate::VIRTUAL_WIDTH;
+
+const VIRTUAL_W: i32 = VIRTUAL_WIDTH as i32;
 const DEFAULT_SEEDS: usize = 24;
 const MIN_SEEDS: usize = 4;
 const MAX_SEEDS: usize = 64;
@@ -24,7 +25,7 @@ struct Seed {
 impl Seed {
     fn random(rng: &mut u32, virtual_height: i32) -> Self {
         *rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
-        let x = (*rng % VIRTUAL_WIDTH as u32) as i32;
+        let x = (*rng % VIRTUAL_W as u32) as i32;
         *rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
         let y = (*rng % virtual_height.max(1) as u32) as i32;
         let mut vx = ((*rng >> 8) % 5) as i32 - 2;
@@ -39,7 +40,7 @@ impl Seed {
     }
 }
 
-pub struct VoronoiWater {
+pub(crate) struct VoronoiWater {
     width: usize,
     height: usize,
     virtual_height: i32,
@@ -50,10 +51,10 @@ pub struct VoronoiWater {
 }
 
 impl VoronoiWater {
-    pub fn new(width: usize, height: usize) -> Self {
-        let virtual_height = ((height as i64 * VIRTUAL_WIDTH as i64) / width.max(1) as i64) as i32;
+    pub(crate) fn new(width: usize, height: usize) -> Self {
+        let virtual_height = ((height as i64 * VIRTUAL_W as i64) / width.max(1) as i64) as i32;
         // Scale block size at high resolutions (2x2 up to ~1080p, 3x3 at 1440p, 4x4 at 4K)
-        let step = (width / 800).clamp(2, 4);
+        let step = (width / VIRTUAL_WIDTH).clamp(2, 4);
 
         let mut rng: u32 = 0x1337_CAFE;
         let seeds = (0..DEFAULT_SEEDS).map(|_| Seed::random(&mut rng, virtual_height)).collect();
@@ -69,11 +70,11 @@ impl VoronoiWater {
         }
     }
 
-    pub fn seed_count(&self) -> usize {
+    pub(crate) fn seed_count(&self) -> usize {
         self.seeds.len()
     }
 
-    pub fn adjust_seed_count(&mut self, delta: isize) -> usize {
+    pub(crate) fn adjust_seed_count(&mut self, delta: isize) -> usize {
         let target = (self.seeds.len() as isize + delta).clamp(MIN_SEEDS as isize, MAX_SEEDS as isize) as usize;
         if target < self.seeds.len() {
             self.seeds.truncate(target);
@@ -85,25 +86,25 @@ impl VoronoiWater {
         self.seeds.len()
     }
 
-    pub fn palette(&self) -> Palette {
+    pub(crate) fn palette(&self) -> Palette {
         self.palette
     }
 
-    pub fn set_palette(&mut self, palette: Palette) {
+    pub(crate) fn set_palette(&mut self, palette: Palette) {
         self.palette = palette;
     }
 
-    pub fn cycle_palette(&mut self) -> Palette {
+    pub(crate) fn cycle_palette(&mut self) -> Palette {
         self.palette = self.palette.next();
         self.palette
     }
 
-    pub fn step(&mut self) {
+    pub(crate) fn step(&mut self) {
         // 1. Move seeds in resolution-independent virtual coordinates
         for s in self.seeds.iter_mut() {
             s.x += s.vx;
             s.y += s.vy;
-            if s.x <= 0 || s.x >= VIRTUAL_WIDTH {
+            if s.x <= 0 || s.x >= VIRTUAL_W {
                 s.vx = -s.vx;
             }
             if s.y <= 0 || s.y >= self.virtual_height {
@@ -112,9 +113,9 @@ impl VoronoiWater {
         }
     }
 
-    pub fn render(&self, target: &mut [BltPixel], tick: i32) {
+    pub(crate) fn render(&self, target: &mut [BltPixel], tick: i32) {
         // Fixed-point 16.16 scale factor from screen pixels -> virtual coordinates
-        let scale_fp = ((VIRTUAL_WIDTH as i64) << 16) / self.width.max(1) as i64;
+        let scale_fp = ((VIRTUAL_W as i64) << 16) / self.width.max(1) as i64;
         let step = self.step;
 
         // 2. Render in adaptive step x step blocks
@@ -168,8 +169,8 @@ impl VoronoiWater {
         }
     }
 
-    pub fn resize(&mut self, width: usize, height: usize) {
-        let new_virtual_height = ((height as i64 * VIRTUAL_WIDTH as i64) / width.max(1) as i64).max(1) as i32;
+    pub(crate) fn resize(&mut self, width: usize, height: usize) {
+        let new_virtual_height = ((height as i64 * VIRTUAL_W as i64) / width.max(1) as i64).max(1) as i32;
 
         // Rescale seed Y positions proportionally so aspect-ratio switches stay seamless
         let old_vh = self.virtual_height.max(1) as i64;
@@ -180,6 +181,6 @@ impl VoronoiWater {
         self.width = width;
         self.height = height;
         self.virtual_height = new_virtual_height;
-        self.step = (width / 800).clamp(2, 4);
+        self.step = (width / VIRTUAL_WIDTH).clamp(2, 4);
     }
 }

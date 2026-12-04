@@ -57,7 +57,7 @@ fn glyph(ch: u8) -> [u8; 8] {
     }
 }
 
-pub fn draw_banner(buffer: &mut [BltPixel], width: usize, height: usize, text: &str) {
+pub(crate) fn draw_banner(buffer: &mut [BltPixel], width: usize, height: usize, text: &str) {
     let scale = (width / 800).clamp(1, 2);
     let pad = 6 * scale;
     let char_w = GLYPH_W * scale;
@@ -102,7 +102,15 @@ pub fn draw_banner(buffer: &mut [BltPixel], width: usize, height: usize, text: &
     }
 }
 
-pub fn draw_cursor(backbuffer: &mut [BltPixel], width: usize, height: usize, px: usize, py: usize, left_down: bool, right_down: bool) {
+pub(crate) fn draw_cursor(
+    backbuffer: &mut [BltPixel],
+    width: usize,
+    height: usize,
+    px: usize,
+    py: usize,
+    left_down: bool,
+    right_down: bool,
+) {
     if width == 0 || height == 0 {
         return;
     }
