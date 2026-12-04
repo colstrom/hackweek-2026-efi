@@ -141,6 +141,7 @@ fn main() -> Status {
             if pointer.right_clicked {
                 water.shockwave(pointer.vx, pointer.vy);
             }
+            water.hover_wake(pointer.vx, pointer.vy);
             dirty = true;
         }
 

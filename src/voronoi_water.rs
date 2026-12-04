@@ -79,6 +79,13 @@ impl VoronoiWater {
         }
     }
 
+    /// Gently part nearby water cells around a moving cursor at `(vx, vy)`.
+    pub(crate) fn hover_wake(&mut self, vx: i32, vy: i32) {
+        for s in self.seeds.iter_mut() {
+            s.nudge_from(vx, vy, 64, self.virtual_height);
+        }
+    }
+
     pub(crate) fn palette(&self) -> Palette {
         self.palette
     }

@@ -42,6 +42,16 @@ impl Seed {
         }
     }
 
+    pub(super) fn nudge_from(&mut self, cx: i32, cy: i32, radius: i32, virtual_height: i32) {
+        let dx = self.x - cx;
+        let dy = self.y - cy;
+        let dist_sq = dx * dx + dy * dy;
+        if dist_sq > 0 && dist_sq < radius * radius {
+            self.x = (self.x + dx.signum()).clamp(1, VIRTUAL_W - 1);
+            self.y = (self.y + dy.signum()).clamp(1, virtual_height.max(2) - 1);
+        }
+    }
+
     pub(super) fn advance(&mut self, virtual_height: i32) {
         self.x += self.vx;
         self.y += self.vy;
