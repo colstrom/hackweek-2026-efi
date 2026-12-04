@@ -5,6 +5,7 @@
 #![no_main]
 
 extern crate alloc;
+mod app;
 mod device;
 mod hud;
 mod nvram;
