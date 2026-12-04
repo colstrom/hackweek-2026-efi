@@ -8,3 +8,4 @@ edition = "2024"
 [dependencies]
 log = "0.4.35"
 uefi = { version = "0.41.0", features = ["alloc", "global_allocator", "logger", "qemu"] }
+uefi-raw = "0.17.0"

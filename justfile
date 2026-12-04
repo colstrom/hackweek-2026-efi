@@ -16,6 +16,7 @@ QEMU_COMMON_DEVICES := "\
   -device virtio-gpu-pci,addr=0x5 \
   -device qemu-xhci,addr=0x6 \
   -device usb-kbd \
+  -device usb-tablet \
 "
 
 check:

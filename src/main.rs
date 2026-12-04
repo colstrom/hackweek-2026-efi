@@ -1,17 +1,19 @@
 // src/main.rs
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![no_std]
 #![no_main]
 
 extern crate alloc;
 mod hud;
+mod tablet;
 mod voronoi_water;
 
 use alloc::vec::Vec;
 use core::fmt::Write;
 use core::time::Duration;
 
+use tablet::UsbTablet;
 use uefi::prelude::*;
 use uefi::proto::console::gop::BltOp;
 use uefi::proto::console::gop::BltPixel;
@@ -77,6 +79,8 @@ fn main() -> Status {
         log::info!("  [{index}] {width}x{height} ({:?})", mode.info().pixel_format());
     }
 
+    let tablet = UsbTablet::claim();
+
     let resolution = gop.current_mode_info().resolution();
     let mut mode = modes.iter().position(|m| m.info().resolution() == resolution).unwrap_or(0);
 
@@ -132,6 +136,16 @@ fn main() -> Status {
 
         if should_quit {
             break;
+        }
+
+        if let Some(report) = tablet.as_ref().and_then(UsbTablet::poll) {
+            log::info!(
+                "tablet: x={:5} y={:5} buttons={:#b} wheel={}",
+                report.x,
+                report.y,
+                report.buttons,
+                report.wheel,
+            );
         }
 
         if mode_delta != 0 && !modes.is_empty() {
