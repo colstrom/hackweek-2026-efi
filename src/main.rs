@@ -6,6 +6,7 @@
 
 extern crate alloc;
 mod hud;
+mod nvram;
 mod stack_buf;
 mod tablet;
 mod voronoi_water;
@@ -24,8 +25,6 @@ use uefi::proto::console::gop::BltRegion;
 use uefi::proto::console::gop::GraphicsOutput;
 use uefi::proto::console::text::Key;
 use uefi::proto::console::text::ScanCode;
-use uefi::runtime::VariableAttributes;
-use uefi::runtime::VariableVendor;
 use voronoi_water::Palette;
 use voronoi_water::VoronoiWater;
 
@@ -34,14 +33,7 @@ pub(crate) const VIRTUAL_WIDTH: usize = 800;
 #[entry]
 fn main() -> Status {
     uefi::helpers::init().unwrap();
-
-    // Persist 0-second boot timeout so future runs skip the TianoCore splash delay
-    let _ = runtime::set_variable(
-        cstr16!("Timeout"),
-        &VariableVendor::GLOBAL_VARIABLE,
-        VariableAttributes::BOOTSERVICE_ACCESS | VariableAttributes::RUNTIME_ACCESS | VariableAttributes::NON_VOLATILE,
-        &0u16.to_le_bytes(),
-    );
+    nvram::disable_boot_timeout();
 
     // Locate Graphics Output Protocol (GOP)
     let gop_handle = boot::get_handle_for_protocol::<GraphicsOutput>().unwrap();
@@ -56,6 +48,15 @@ fn main() -> Status {
     for (index, mode) in modes.iter().enumerate() {
         let (width, height) = mode.info().resolution();
         log::info!("  [{index}] {width}x{height} ({:?})", mode.info().pixel_format());
+    }
+
+    // Restore saved resolution from NVRAM if available
+    if let Some(saved) = nvram::load_resolution()
+        && let Some(idx) = modes.iter().position(|m| m.info().resolution() == saved)
+        && gop.current_mode_info().resolution() != saved
+    {
+        log::info!("Restoring saved resolution [{idx}]: {}x{}", saved.0, saved.1);
+        let _ = gop.set_mode(&modes[idx]);
     }
 
     let tablet = UsbTablet::claim();
@@ -135,6 +136,7 @@ fn main() -> Status {
 
             gop.set_mode(&modes[mode]).unwrap();
             (width, height) = gop.current_mode_info().resolution();
+            nvram::save_resolution(width, height);
             backbuffer.resize(width * height, BltPixel::new(0, 0, 0));
             water.resize(width, height);
             pointer.rescale(width, height);
