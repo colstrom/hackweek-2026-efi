@@ -1,10 +1,12 @@
 // src/voronoi_water.rs
 
 mod palette;
+mod seed;
 
 use alloc::vec::Vec;
 
 pub(crate) use palette::Palette;
+use seed::Seed;
 use uefi::proto::console::gop::BltPixel;
 
 use crate::VIRTUAL_WIDTH;
@@ -13,32 +15,6 @@ const VIRTUAL_W: i32 = VIRTUAL_WIDTH as i32;
 const DEFAULT_SEEDS: usize = 24;
 const MIN_SEEDS: usize = 4;
 const MAX_SEEDS: usize = 64;
-
-#[derive(Clone, Copy)]
-struct Seed {
-    x: i32,
-    y: i32,
-    vx: i32,
-    vy: i32,
-}
-
-impl Seed {
-    fn random(rng: &mut u32, virtual_height: i32) -> Self {
-        *rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
-        let x = (*rng % VIRTUAL_W as u32) as i32;
-        *rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
-        let y = (*rng % virtual_height.max(1) as u32) as i32;
-        let mut vx = ((*rng >> 8) % 5) as i32 - 2;
-        let mut vy = ((*rng >> 16) % 5) as i32 - 2;
-        if vx == 0 {
-            vx = 1;
-        }
-        if vy == 0 {
-            vy = -1;
-        }
-        Self { x, y, vx, vy }
-    }
-}
 
 pub(crate) struct VoronoiWater {
     width: usize,
