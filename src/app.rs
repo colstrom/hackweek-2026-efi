@@ -131,7 +131,13 @@ impl App {
             self.apply(Action::Reset);
         }
         if self.pointer.left_clicked {
-            self.water.spawn_seed(self.pointer.vx, self.pointer.vy);
+            if self.show_hud
+                && let Some(palette) = hud::hit_test_swatch(width, height, self.pointer.px, self.pointer.py)
+            {
+                self.apply(Action::SetPalette(palette));
+            } else {
+                self.water.spawn_seed(self.pointer.vx, self.pointer.vy);
+            }
         }
         if self.pointer.right_clicked {
             self.water.shockwave(self.pointer.vx, self.pointer.vy);
@@ -169,6 +175,7 @@ impl App {
         let (width, height) = self.display.resolution();
         let uefi_revision = system::uefi_revision();
         let firmware_vendor = system::firmware_vendor();
+        let palette = self.water.palette();
         let backbuffer = self.display.backbuffer_mut();
 
         let mut top = StackBuf::<96>::new();
@@ -178,12 +185,13 @@ impl App {
             "{}x{} | {:?} | SEEDS:{} | SPD:{} | {} | [H] HUD",
             width,
             height,
-            self.water.palette(),
+            palette,
             self.water.seed_count(),
             self.speed,
             state,
         );
         hud::draw_top_banner(backbuffer, width, height, top.as_str());
+        hud::draw_palette_swatches(backbuffer, width, height, palette);
 
         let mut bottom = StackBuf::<112>::new();
         let _ = write!(

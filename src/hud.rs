@@ -2,10 +2,13 @@
 
 mod cursor;
 mod glyph;
+mod swatch;
 
 pub(crate) use cursor::draw_cursor;
 use glyph::GLYPH_H;
 use glyph::GLYPH_W;
+pub(crate) use swatch::draw_palette_swatches;
+pub(crate) use swatch::hit_test_swatch;
 use uefi::proto::console::gop::BltPixel;
 
 pub(super) fn ui_scale(width: usize) -> usize {
