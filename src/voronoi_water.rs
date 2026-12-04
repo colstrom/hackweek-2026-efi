@@ -62,6 +62,16 @@ impl VoronoiWater {
         self.seeds.len()
     }
 
+    /// Spawn a new seed at virtual coordinates `(vx, vy)`, recycling the oldest if at `MAX_SEEDS`.
+    pub(crate) fn spawn_seed(&mut self, vx: i32, vy: i32) {
+        let x = vx.clamp(1, VIRTUAL_W - 1);
+        let y = vy.clamp(1, self.virtual_height.max(2) - 1);
+        if self.seeds.len() >= MAX_SEEDS {
+            self.seeds.remove(0);
+        }
+        self.seeds.push(Seed::at(x, y, &mut self.rng));
+    }
+
     pub(crate) fn palette(&self) -> Palette {
         self.palette
     }

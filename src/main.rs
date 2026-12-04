@@ -135,6 +135,9 @@ fn main() -> Status {
             if pointer.wheel_delta != 0 {
                 water.adjust_seed_count(pointer.wheel_delta as isize * 2);
             }
+            if pointer.left_clicked {
+                water.spawn_seed(pointer.vx, pointer.vy);
+            }
             dirty = true;
         }
 

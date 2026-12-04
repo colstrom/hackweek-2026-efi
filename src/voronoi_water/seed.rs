@@ -16,6 +16,11 @@ impl Seed {
         let x = (*rng % VIRTUAL_W as u32) as i32;
         *rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
         let y = (*rng % virtual_height.max(1) as u32) as i32;
+        Self::at(x, y, rng)
+    }
+
+    pub(super) fn at(x: i32, y: i32, rng: &mut u32) -> Self {
+        *rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
         let mut vx = ((*rng >> 8) % 5) as i32 - 2;
         let mut vy = ((*rng >> 16) % 5) as i32 - 2;
         if vx == 0 {
