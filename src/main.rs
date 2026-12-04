@@ -15,14 +15,13 @@ mod voronoi_water;
 use core::fmt::Write;
 use core::time::Duration;
 
+use app::action::Action;
 use device::display::Display;
+use device::keyboard;
 use device::tablet::PointerState;
 use device::tablet::UsbTablet;
 use stack_buf::StackBuf;
 use uefi::prelude::*;
-use uefi::proto::console::text::Key;
-use uefi::proto::console::text::ScanCode;
-use voronoi_water::Palette;
 use voronoi_water::VoronoiWater;
 
 pub(crate) const VIRTUAL_WIDTH: usize = 800;
@@ -56,41 +55,30 @@ fn main() -> Status {
     let mut pointer = PointerState::default();
 
     loop {
-        let mut mode_delta: isize = 0;
         let mut dirty = !paused;
 
-        system::with_stdin(|stdin| {
-            while let Ok(Some(key)) = stdin.read_key() {
-                dirty = true;
-                match key {
-                    Key::Special(ScanCode::ESCAPE) => should_quit = true,
-                    Key::Printable(c) => match char::from(c) {
-                        'q' | 'Q' => should_quit = true,
-                        ' ' => paused = !paused,
-                        'h' | 'H' => show_hud = !show_hud,
-                        '+' | '=' => speed = (speed + 1).min(8),
-                        '-' => speed = (speed - 1).max(0),
-                        ']' => mode_delta += 1,
-                        '[' => mode_delta -= 1,
-                        '1' => water.set_palette(Palette::Ocean),
-                        '2' => water.set_palette(Palette::Lava),
-                        '3' => water.set_palette(Palette::Emerald),
-                        '4' => water.set_palette(Palette::Monochrome),
-                        'p' | 'P' => {
-                            let next = water.cycle_palette();
-                            log::info!("Palette: {next:?}");
-                        }
-                        ',' | '<' => {
-                            let count = water.adjust_seed_count(-4);
-                            log::info!("Seeds: {count}");
-                        }
-                        '.' | '>' => {
-                            let count = water.adjust_seed_count(4);
-                            log::info!("Seeds: {count}");
-                        }
-                        _ => {}
-                    },
-                    _ => {}
+        keyboard::poll(|action| {
+            dirty = true;
+            match action {
+                Action::Quit => should_quit = true,
+                Action::TogglePause => paused = !paused,
+                Action::ToggleHud => show_hud = !show_hud,
+                Action::AdjustSpeed(delta) => speed = (speed + delta).clamp(0, 8),
+                Action::StepMode(delta) => {
+                    if display.step_mode(delta) {
+                        (width, height) = display.resolution();
+                        water.resize(width, height);
+                        pointer.rescale(width, height);
+                    }
+                }
+                Action::SetPalette(palette) => water.set_palette(palette),
+                Action::CyclePalette => {
+                    let next = water.cycle_palette();
+                    log::info!("Palette: {next:?}");
+                }
+                Action::AdjustSeeds(delta) => {
+                    let count = water.adjust_seed_count(delta);
+                    log::info!("Seeds: {count}");
                 }
             }
         });
@@ -112,13 +100,6 @@ fn main() -> Status {
                 water.shockwave(pointer.vx, pointer.vy);
             }
             water.hover_wake(pointer.vx, pointer.vy);
-            dirty = true;
-        }
-
-        if display.step_mode(mode_delta) {
-            (width, height) = display.resolution();
-            water.resize(width, height);
-            pointer.rescale(width, height);
             dirty = true;
         }
 
