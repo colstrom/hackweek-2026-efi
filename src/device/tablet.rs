@@ -1,4 +1,4 @@
-// src/tablet.rs
+// src/device/tablet.rs
 
 mod pointer_state;
 

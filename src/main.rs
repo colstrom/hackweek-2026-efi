@@ -9,16 +9,15 @@ mod device;
 mod hud;
 mod nvram;
 mod stack_buf;
-mod tablet;
 mod voronoi_water;
 
 use core::fmt::Write;
 use core::time::Duration;
 
 use device::display::Display;
+use device::tablet::PointerState;
+use device::tablet::UsbTablet;
 use stack_buf::StackBuf;
-use tablet::PointerState;
-use tablet::UsbTablet;
 use uefi::prelude::*;
 use uefi::proto::console::text::Key;
 use uefi::proto::console::text::ScanCode;

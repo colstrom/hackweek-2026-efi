@@ -1,4 +1,4 @@
-// src/tablet/pointer_state.rs
+// src/device/tablet/pointer_state.rs
 
 use crate::VIRTUAL_WIDTH;
 
