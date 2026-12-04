@@ -12,6 +12,7 @@ fn map_key(key: Key) -> Option<Action> {
         Key::Special(ScanCode::ESCAPE) => Some(Action::Quit),
         Key::Printable(c) => match char::from(c) {
             'q' | 'Q' => Some(Action::Quit),
+            'r' | 'R' => Some(Action::Reset),
             ' ' => Some(Action::TogglePause),
             'h' | 'H' => Some(Action::ToggleHud),
             '+' | '=' => Some(Action::AdjustSpeed(1)),

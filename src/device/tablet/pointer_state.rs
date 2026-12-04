@@ -21,6 +21,7 @@ pub(crate) struct PointerState {
     /// Single-frame rising edges
     pub(crate) left_clicked: bool,
     pub(crate) right_clicked: bool,
+    pub(crate) middle_clicked: bool,
     pub(crate) wheel_delta: i32,
 }
 

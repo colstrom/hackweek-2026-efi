@@ -130,6 +130,7 @@ impl UsbTablet {
     pub(crate) fn update(&self, state: &mut PointerState, width: usize, height: usize) -> bool {
         state.left_clicked = false;
         state.right_clicked = false;
+        state.middle_clicked = false;
         state.wheel_delta = 0;
 
         let Some(report) = self.poll() else {
@@ -142,6 +143,7 @@ impl UsbTablet {
 
         state.left_clicked = left && !state.left_down;
         state.right_clicked = right && !state.right_down;
+        state.middle_clicked = middle && !state.middle_down;
         state.left_down = left;
         state.right_down = right;
         state.middle_down = middle;

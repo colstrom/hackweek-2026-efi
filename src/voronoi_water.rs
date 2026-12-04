@@ -95,6 +95,14 @@ impl VoronoiWater {
         }
     }
 
+    /// Reset the simulation back to `DEFAULT_SEEDS` with freshly generated positions and velocities.
+    pub(crate) fn reset(&mut self) {
+        self.seeds.clear();
+        while self.seeds.len() < DEFAULT_SEEDS {
+            self.seeds.push(Seed::random(&mut self.rng, self.virtual_height));
+        }
+    }
+
     pub(crate) fn palette(&self) -> Palette {
         self.palette
     }

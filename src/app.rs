@@ -87,6 +87,12 @@ impl App {
     fn apply(&mut self, action: Action) {
         match action {
             Action::Quit => self.should_quit = true,
+            Action::Reset => {
+                self.water.reset();
+                self.speed = 1;
+                self.paused = false;
+                log::info!("Simulation reset");
+            }
             Action::TogglePause => self.paused = !self.paused,
             Action::ToggleHud => self.show_hud = !self.show_hud,
             Action::AdjustSpeed(delta) => self.speed = (self.speed + delta).clamp(0, 8),
@@ -120,6 +126,9 @@ impl App {
 
         if self.pointer.wheel_delta != 0 {
             self.water.adjust_seed_count(self.pointer.wheel_delta as isize * 2);
+        }
+        if self.pointer.middle_clicked {
+            self.apply(Action::Reset);
         }
         if self.pointer.left_clicked {
             self.water.spawn_seed(self.pointer.vx, self.pointer.vy);
