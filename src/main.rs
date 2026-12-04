@@ -5,24 +5,21 @@
 #![no_main]
 
 extern crate alloc;
+mod device;
 mod hud;
 mod nvram;
 mod stack_buf;
 mod tablet;
 mod voronoi_water;
 
-use alloc::vec::Vec;
 use core::fmt::Write;
 use core::time::Duration;
 
+use device::display::Display;
 use stack_buf::StackBuf;
 use tablet::PointerState;
 use tablet::UsbTablet;
 use uefi::prelude::*;
-use uefi::proto::console::gop::BltOp;
-use uefi::proto::console::gop::BltPixel;
-use uefi::proto::console::gop::BltRegion;
-use uefi::proto::console::gop::GraphicsOutput;
 use uefi::proto::console::text::Key;
 use uefi::proto::console::text::ScanCode;
 use voronoi_water::Palette;
@@ -45,37 +42,10 @@ fn main() -> Status {
     let uefi_revision = system::uefi_revision();
     let firmware_vendor = system::firmware_vendor();
 
-    // Locate Graphics Output Protocol (GOP)
-    let gop_handle = boot::get_handle_for_protocol::<GraphicsOutput>().unwrap();
-    let mut gop = boot::open_protocol_exclusive::<GraphicsOutput>(gop_handle).unwrap();
-
-    // Collect available modes (sorted and deduplicated by resolution)
-    let mut modes: Vec<_> = gop.modes().collect();
-    modes.sort_by_key(|m| m.info().resolution());
-    modes.dedup_by_key(|m| m.info().resolution());
-
-    log::info!("Detected {} GOP modes:", modes.len());
-    for (index, mode) in modes.iter().enumerate() {
-        let (width, height) = mode.info().resolution();
-        log::info!("  [{index}] {width}x{height} ({:?})", mode.info().pixel_format());
-    }
-
-    // Restore saved resolution from NVRAM if available
-    if let Some(saved) = nvram::load_resolution()
-        && let Some(idx) = modes.iter().position(|m| m.info().resolution() == saved)
-        && gop.current_mode_info().resolution() != saved
-    {
-        log::info!("Restoring saved resolution [{idx}]: {}x{}", saved.0, saved.1);
-        let _ = gop.set_mode(&modes[idx]);
-    }
-
+    let mut display = Display::init();
     let tablet = UsbTablet::claim();
 
-    let resolution = gop.current_mode_info().resolution();
-    let mut mode = modes.iter().position(|m| m.info().resolution() == resolution).unwrap_or(0);
-
-    let (mut width, mut height) = resolution;
-    let mut backbuffer = alloc::vec![BltPixel::new(0, 0, 0); width * height];
+    let (mut width, mut height) = display.resolution();
     let mut water = VoronoiWater::new(width, height);
 
     let mut tick: i32 = 0;
@@ -145,19 +115,8 @@ fn main() -> Status {
             dirty = true;
         }
 
-        if mode_delta != 0 && !modes.is_empty() {
-            let len = modes.len() as isize;
-            mode = (mode as isize + mode_delta).rem_euclid(len) as usize;
-
-            {
-                let (width, height) = modes[mode].info().resolution();
-                log::info!("Switching to mode [{mode}]: {width}x{height}");
-            }
-
-            gop.set_mode(&modes[mode]).unwrap();
-            (width, height) = gop.current_mode_info().resolution();
-            nvram::save_resolution(width, height);
-            backbuffer.resize(width * height, BltPixel::new(0, 0, 0));
+        if display.step_mode(mode_delta) {
+            (width, height) = display.resolution();
             water.resize(width, height);
             pointer.rescale(width, height);
             dirty = true;
@@ -169,7 +128,8 @@ fn main() -> Status {
         }
 
         if dirty {
-            water.render(&mut backbuffer, tick);
+            let backbuffer = display.backbuffer_mut();
+            water.render(backbuffer, tick);
 
             if show_hud {
                 let mut top = StackBuf::<96>::new();
@@ -184,7 +144,7 @@ fn main() -> Status {
                     speed,
                     state,
                 );
-                hud::draw_top_banner(&mut backbuffer, width, height, top.as_str());
+                hud::draw_top_banner(backbuffer, width, height, top.as_str());
 
                 let mut bottom = StackBuf::<112>::new();
                 let _ = write!(
@@ -195,12 +155,12 @@ fn main() -> Status {
                     uefi_revision.minor(),
                     firmware_vendor,
                 );
-                hud::draw_bottom_banner(&mut backbuffer, width, height, bottom.as_str());
+                hud::draw_bottom_banner(backbuffer, width, height, bottom.as_str());
             }
 
             if pointer.visible {
                 hud::draw_cursor(
-                    &mut backbuffer,
+                    backbuffer,
                     width,
                     height,
                     pointer.px,
@@ -210,13 +170,7 @@ fn main() -> Status {
                 );
             }
 
-            gop.blt(BltOp::BufferToVideo {
-                buffer: &backbuffer,
-                src: BltRegion::Full,
-                dest: (0, 0),
-                dims: (width, height),
-            })
-            .unwrap();
+            display.present();
         }
 
         boot::stall(Duration::from_millis(16)); // ~60 FPS cap
