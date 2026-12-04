@@ -1,9 +1,12 @@
 // src/tablet.rs
 
+mod pointer_state;
+
 use core::ffi::c_void;
 use core::sync::atomic::AtomicU64;
 use core::sync::atomic::Ordering;
 
+pub use pointer_state::PointerState;
 use uefi::Status;
 use uefi::boot;
 use uefi::boot::OpenProtocolParams;
@@ -123,6 +126,35 @@ impl UsbTablet {
             buttons: ((raw >> 32) & 0xFF) as u8,
             wheel: ((raw >> 40) & 0xFF) as u8 as i8,
         })
+    }
+
+    /// Drains any new HID report into `state`, returning `true` if the pointer moved, clicked, or scrolled.
+    pub fn update(&self, state: &mut PointerState, width: usize, height: usize) -> bool {
+        state.left_clicked = false;
+        state.right_clicked = false;
+        state.wheel_delta = 0;
+
+        let Some(report) = self.poll() else {
+            return false;
+        };
+
+        let left = (report.buttons & 0x01) != 0;
+        let right = (report.buttons & 0x02) != 0;
+        let middle = (report.buttons & 0x04) != 0;
+
+        state.left_clicked = left && !state.left_down;
+        state.right_clicked = right && !state.right_down;
+        state.left_down = left;
+        state.right_down = right;
+        state.middle_down = middle;
+        state.wheel_delta = report.wheel as i32;
+
+        state.visible = true;
+        state.raw_x = report.x;
+        state.raw_y = report.y;
+        state.rescale(width, height);
+
+        true
     }
 }
 

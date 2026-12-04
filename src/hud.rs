@@ -101,3 +101,51 @@ pub fn draw_banner(buffer: &mut [BltPixel], width: usize, height: usize, text: &
         }
     }
 }
+
+pub fn draw_cursor(backbuffer: &mut [BltPixel], width: usize, height: usize, px: usize, py: usize, left_down: bool, right_down: bool) {
+    if width == 0 || height == 0 {
+        return;
+    }
+
+    let core = if left_down {
+        BltPixel::new(140, 255, 255) // Bright cyan-white on left click
+    } else if right_down {
+        BltPixel::new(255, 210, 90) // Warm amber on right click
+    } else {
+        BltPixel::new(240, 250, 255) // Crisp ice-white idle reticle
+    };
+    let halo = BltPixel::new(8, 18, 32);
+
+    let set_px = |buf: &mut [BltPixel], x: isize, y: isize, color: BltPixel| {
+        if x >= 0 && y >= 0 && (x as usize) < width && (y as usize) < height {
+            buf[(y as usize) * width + (x as usize)] = color;
+        }
+    };
+
+    let cx = px as isize;
+    let cy = py as isize;
+
+    // 1px dark outline around crosshair arms + center dot
+    for d in -6isize..=6 {
+        if d.abs() >= 2 {
+            set_px(backbuffer, cx + d, cy - 1, halo);
+            set_px(backbuffer, cx + d, cy + 1, halo);
+            set_px(backbuffer, cx - 1, cy + d, halo);
+            set_px(backbuffer, cx + 1, cy + d, halo);
+        }
+    }
+    for dy in -1isize..=1 {
+        for dx in -1isize..=1 {
+            set_px(backbuffer, cx + dx, cy + dy, halo);
+        }
+    }
+
+    // Bright inner reticle + center droplet
+    for d in -5isize..=5 {
+        if d.abs() >= 2 {
+            set_px(backbuffer, cx + d, cy, core);
+            set_px(backbuffer, cx, cy + d, core);
+        }
+    }
+    set_px(backbuffer, cx, cy, core);
+}

@@ -13,6 +13,7 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 use core::time::Duration;
 
+use tablet::PointerState;
 use tablet::UsbTablet;
 use uefi::prelude::*;
 use uefi::proto::console::gop::BltOp;
@@ -93,6 +94,7 @@ fn main() -> Status {
     let mut paused = false;
     let mut show_hud = true;
     let mut should_quit = false;
+    let mut pointer = PointerState::default();
 
     loop {
         let mut mode_delta: isize = 0;
@@ -138,14 +140,10 @@ fn main() -> Status {
             break;
         }
 
-        if let Some(report) = tablet.as_ref().and_then(UsbTablet::poll) {
-            log::info!(
-                "tablet: x={:5} y={:5} buttons={:#b} wheel={}",
-                report.x,
-                report.y,
-                report.buttons,
-                report.wheel,
-            );
+        if let Some(tab) = tablet.as_ref()
+            && tab.update(&mut pointer, width, height)
+        {
+            dirty = true;
         }
 
         if mode_delta != 0 && !modes.is_empty() {
@@ -161,6 +159,7 @@ fn main() -> Status {
             (width, height) = gop.current_mode_info().resolution();
             backbuffer.resize(width * height, BltPixel::new(0, 0, 0));
             water.resize(width, height);
+            pointer.rescale(width, height);
             dirty = true;
         }
 
@@ -186,6 +185,18 @@ fn main() -> Status {
                     state,
                 );
                 hud::draw_banner(&mut backbuffer, width, height, line.as_str());
+            }
+
+            if pointer.visible {
+                hud::draw_cursor(
+                    &mut backbuffer,
+                    width,
+                    height,
+                    pointer.px,
+                    pointer.py,
+                    pointer.left_down,
+                    pointer.right_down,
+                );
             }
 
             gop.blt(BltOp::BufferToVideo {
