@@ -132,6 +132,9 @@ fn main() -> Status {
         if let Some(tab) = tablet.as_ref()
             && tab.update(&mut pointer, width, height)
         {
+            if pointer.wheel_delta != 0 {
+                water.adjust_seed_count(pointer.wheel_delta as isize * 2);
+            }
             dirty = true;
         }
 
