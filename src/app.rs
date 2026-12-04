@@ -3,10 +3,8 @@
 pub(crate) mod action;
 
 use core::fmt::Write;
-use core::time::Duration;
 
 use action::Action;
-use uefi::boot;
 use uefi::system;
 
 use crate::device::clock::FrameClock;
@@ -83,8 +81,7 @@ impl App {
                 self.render();
             }
 
-            boot::stall(Duration::from_millis(16)); // ~60 FPS cap
-            self.clock.tick();
+            self.clock.pace(60);
         }
     }
 
@@ -183,18 +180,23 @@ impl App {
         let seeds = self.water.seed_count();
         let state = if self.paused { "PAUSED" } else { "RUN" };
         let fps = self.clock.fps();
+        let work = self.clock.work_tenths_ms();
         let backbuffer = self.display.backbuffer_mut();
 
         let mut top = StackBuf::<112>::new();
         let _ = write!(
             top,
-            "{}x{} | {:?} | SEEDS:{} | SPD:{} | {}",
-            width, height, palette, seeds, self.speed, state
+            "{}x{} | {:?} | SEEDS:{} | SPD:{} | {} | {}FPS ({}.{}MS) | [H] HUD",
+            width,
+            height,
+            palette,
+            seeds,
+            self.speed,
+            state,
+            fps,
+            work / 10,
+            work % 10,
         );
-        if let Some(fps) = fps {
-            let _ = write!(top, " | {}FPS", fps);
-        }
-        let _ = write!(top, " | [H] HUD");
         hud::draw_top_banner(backbuffer, width, height, top.as_str());
         hud::draw_palette_swatches(backbuffer, width, height, palette);
 
