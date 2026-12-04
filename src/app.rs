@@ -1,3 +1,190 @@
 // src/app.rs
 
 pub(crate) mod action;
+
+use core::fmt::Write;
+use core::time::Duration;
+
+use action::Action;
+use uefi::boot;
+use uefi::system;
+
+use crate::device::display::Display;
+use crate::device::keyboard;
+use crate::device::tablet::PointerState;
+use crate::device::tablet::UsbTablet;
+use crate::hud;
+use crate::stack_buf::StackBuf;
+use crate::voronoi_water::VoronoiWater;
+
+#[cfg(target_arch = "aarch64")]
+const TARGET_ARCH: &str = "aarch64";
+#[cfg(target_arch = "x86_64")]
+const TARGET_ARCH: &str = "x86_64";
+#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+const TARGET_ARCH: &str = "unknown";
+
+pub(crate) struct App {
+    display: Display,
+    tablet: Option<UsbTablet>,
+    pointer: PointerState,
+    water: VoronoiWater,
+    tick: i32,
+    speed: i32,
+    paused: bool,
+    show_hud: bool,
+    should_quit: bool,
+}
+
+impl App {
+    pub(crate) fn init() -> Self {
+        let display = Display::init();
+        let (width, height) = display.resolution();
+
+        Self {
+            display,
+            tablet: UsbTablet::claim(),
+            pointer: PointerState::default(),
+            water: VoronoiWater::new(width, height),
+            tick: 0,
+            speed: 1,
+            paused: false,
+            show_hud: true,
+            should_quit: false,
+        }
+    }
+
+    pub(crate) fn run(&mut self) {
+        loop {
+            let mut dirty = !self.paused;
+
+            keyboard::poll(|action| {
+                dirty = true;
+                self.apply(action);
+            });
+
+            if self.should_quit {
+                break;
+            }
+
+            if self.poll_pointer() {
+                dirty = true;
+            }
+
+            if !self.paused {
+                self.water.step();
+                self.tick = self.tick.wrapping_add(self.speed);
+            }
+
+            if dirty {
+                self.render();
+            }
+
+            boot::stall(Duration::from_millis(16)); // ~60 FPS cap
+        }
+    }
+
+    fn apply(&mut self, action: Action) {
+        match action {
+            Action::Quit => self.should_quit = true,
+            Action::TogglePause => self.paused = !self.paused,
+            Action::ToggleHud => self.show_hud = !self.show_hud,
+            Action::AdjustSpeed(delta) => self.speed = (self.speed + delta).clamp(0, 8),
+            Action::StepMode(delta) => {
+                if self.display.step_mode(delta) {
+                    let (width, height) = self.display.resolution();
+                    self.water.resize(width, height);
+                    self.pointer.rescale(width, height);
+                }
+            }
+            Action::SetPalette(palette) => self.water.set_palette(palette),
+            Action::CyclePalette => {
+                let next = self.water.cycle_palette();
+                log::info!("Palette: {next:?}");
+            }
+            Action::AdjustSeeds(delta) => {
+                let count = self.water.adjust_seed_count(delta);
+                log::info!("Seeds: {count}");
+            }
+        }
+    }
+
+    fn poll_pointer(&mut self) -> bool {
+        let (width, height) = self.display.resolution();
+        let Some(tab) = self.tablet.as_ref() else {
+            return false;
+        };
+        if !tab.update(&mut self.pointer, width, height) {
+            return false;
+        }
+
+        if self.pointer.wheel_delta != 0 {
+            self.water.adjust_seed_count(self.pointer.wheel_delta as isize * 2);
+        }
+        if self.pointer.left_clicked {
+            self.water.spawn_seed(self.pointer.vx, self.pointer.vy);
+        }
+        if self.pointer.right_clicked {
+            self.water.shockwave(self.pointer.vx, self.pointer.vy);
+        }
+        self.water.hover_wake(self.pointer.vx, self.pointer.vy);
+        true
+    }
+
+    fn render(&mut self) {
+        let (width, height) = self.display.resolution();
+        let backbuffer = self.display.backbuffer_mut();
+        self.water.render(backbuffer, self.tick);
+
+        if self.show_hud {
+            self.render_hud();
+        }
+
+        if self.pointer.visible {
+            let backbuffer = self.display.backbuffer_mut();
+            hud::draw_cursor(
+                backbuffer,
+                width,
+                height,
+                self.pointer.px,
+                self.pointer.py,
+                self.pointer.left_down,
+                self.pointer.right_down,
+            );
+        }
+
+        self.display.present();
+    }
+
+    fn render_hud(&mut self) {
+        let (width, height) = self.display.resolution();
+        let uefi_revision = system::uefi_revision();
+        let firmware_vendor = system::firmware_vendor();
+        let backbuffer = self.display.backbuffer_mut();
+
+        let mut top = StackBuf::<96>::new();
+        let state = if self.paused { "PAUSED" } else { "RUN" };
+        let _ = write!(
+            top,
+            "{}x{} | {:?} | SEEDS:{} | SPD:{} | {} | [H] HUD",
+            width,
+            height,
+            self.water.palette(),
+            self.water.seed_count(),
+            self.speed,
+            state,
+        );
+        hud::draw_top_banner(backbuffer, width, height, top.as_str());
+
+        let mut bottom = StackBuf::<112>::new();
+        let _ = write!(
+            bottom,
+            "{} | UEFI {}.{} ({}) | LMB:SPAWN RMB:WAVE WHEEL:SEEDS",
+            TARGET_ARCH,
+            uefi_revision.major(),
+            uefi_revision.minor(),
+            firmware_vendor,
+        );
+        hud::draw_bottom_banner(backbuffer, width, height, bottom.as_str());
+    }
+}
