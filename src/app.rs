@@ -189,6 +189,7 @@ impl App {
                 self.apply(action);
             } else {
                 self.water.spawn_seed(self.pointer.vx, self.pointer.vy);
+                self.water.spawn_ripple(self.pointer.vx, self.pointer.vy, 70);
             }
         }
         if self.pointer.right_clicked {
@@ -198,6 +199,7 @@ impl App {
                 self.apply(action);
             } else {
                 self.water.shockwave(self.pointer.vx, self.pointer.vy);
+                self.water.spawn_ripple(self.pointer.vx, self.pointer.vy, 120);
             }
         }
         self.water.hover_wake(self.pointer.vx, self.pointer.vy);

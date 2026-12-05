@@ -1,11 +1,13 @@
 // src/voronoi_water.rs
 
 mod palette;
+mod ripple;
 mod seed;
 
 use alloc::vec::Vec;
 
 pub(crate) use palette::Palette;
+use ripple::RipplePool;
 use seed::Seed;
 use uefi::proto::console::gop::BltPixel;
 
@@ -35,6 +37,7 @@ pub(crate) struct VoronoiWater {
     lights_on: bool,
     rng: u32,
     seeds: Vec<Seed>,
+    ripples: RipplePool,
 }
 
 impl VoronoiWater {
@@ -55,6 +58,7 @@ impl VoronoiWater {
             lights_on: true,
             rng,
             seeds,
+            ripples: RipplePool::default(),
         }
     }
 
@@ -86,6 +90,13 @@ impl VoronoiWater {
         self.seeds.push(Seed::at(x, y, &mut self.rng));
     }
 
+    /// Spawn an expanding circular ripple wavefront at `(vx, vy)`.
+    pub(crate) fn spawn_ripple(&mut self, vx: i32, vy: i32, strength: i32) {
+        let x = vx.clamp(0, VIRTUAL_W);
+        let y = vy.clamp(0, self.virtual_height.max(1));
+        self.ripples.spawn(x, y, strength);
+    }
+
     /// Push nearby seeds outward from `(vx, vy)` to create a radial shockwave.
     pub(crate) fn shockwave(&mut self, vx: i32, vy: i32) {
         for s in self.seeds.iter_mut() {
@@ -103,6 +114,7 @@ impl VoronoiWater {
     /// Reset the simulation back to `DEFAULT_SEEDS` with freshly generated positions and velocities.
     pub(crate) fn reset(&mut self) {
         self.lights_on = true;
+        self.ripples.clear();
         self.seeds.clear();
         while self.seeds.len() < DEFAULT_SEEDS {
             self.seeds.push(Seed::random(&mut self.rng, self.virtual_height));
@@ -149,23 +161,24 @@ impl VoronoiWater {
         }
     }
 
-    /// Advance all Voronoi seeds by one simulation tick.
+    /// Advance all Voronoi seeds and active ripples by one simulation tick.
     pub(crate) fn step(&mut self) {
         for s in self.seeds.iter_mut() {
             s.advance(self.virtual_height);
         }
+        self.ripples.step();
     }
 
-    /// Advance and damp only seeds carrying shockwave momentum, returning `true` if any moved.
+    /// Advance and damp active shockwave impulses and expanding ripples while paused.
     pub(crate) fn step_impulses(&mut self) -> bool {
-        let mut moved = false;
+        let mut active = self.ripples.step();
         for s in self.seeds.iter_mut() {
             if s.is_boosted() {
                 s.advance(self.virtual_height);
-                moved = true;
+                active = true;
             }
         }
-        moved
+        active
     }
 
     fn sample(&self, px: i32, py: i32, tick: i32) -> BltPixel {
@@ -189,11 +202,12 @@ impl VoronoiWater {
             }
         }
 
-        let disp_x = px + (nearest_dx >> 2);
-        let disp_y = py + (nearest_dy >> 2);
+        let (rw_x, rw_y, r_foam) = self.ripples.sample(px, py);
+        let disp_x = px + (nearest_dx >> 2) + rw_x;
+        let disp_y = py + (nearest_dy >> 2) + rw_y;
         let wave = ((disp_x + tick) ^ (disp_y - tick)) & 0x3F;
         let edge = (d2 - d1).clamp(0, 4096) >> 5;
-        let foam = if edge < 18 { (18 - edge) * 10 } else { 0 };
+        let foam = (if edge < 18 { (18 - edge) * 10 } else { 0 }) + r_foam;
 
         let mut pixel = self.palette.shade(wave, foam);
         if !self.lights_on {
