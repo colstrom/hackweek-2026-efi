@@ -233,6 +233,11 @@ impl App {
 
     fn render(&mut self) {
         let (width, height) = self.display.resolution();
+        let wave_height = if self.tool == PointerTool::Boat {
+            self.water.wave_height_at(self.pointer.vx, self.pointer.vy, self.tick)
+        } else {
+            32
+        };
         let hud_state = HudState {
             width,
             height,
@@ -265,6 +270,7 @@ impl App {
                 self.pointer.px,
                 self.pointer.py,
                 self.tool,
+                wave_height,
                 self.pointer.left_down,
                 self.pointer.right_down,
             );

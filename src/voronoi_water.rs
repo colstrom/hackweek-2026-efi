@@ -210,6 +210,27 @@ impl VoronoiWater {
         }
     }
 
+    /// Sample the local wave height (`0..=63`) at virtual coordinates `(vx, vy)`.
+    pub(crate) fn wave_height_at(&self, vx: i32, vy: i32, tick: i32) -> i32 {
+        let mut d1 = i32::MAX;
+        let mut nearest_dx = 0;
+        let mut nearest_dy = 0;
+        for s in self.seeds.iter() {
+            let dx = vx - s.x;
+            let dy = vy - s.y;
+            let dist_sq = dx * dx + dy * dy;
+            if dist_sq < d1 {
+                d1 = dist_sq;
+                nearest_dx = dx;
+                nearest_dy = dy;
+            }
+        }
+        let (rw_x, rw_y, _) = self.ripples.sample(vx, vy);
+        let disp_x = vx + (nearest_dx >> 2) + rw_x;
+        let disp_y = vy + (nearest_dy >> 2) + rw_y;
+        ((disp_x + tick) ^ (disp_y - tick)) & 0x3F
+    }
+
     /// Advance all Voronoi seeds and active ripples by one simulation tick.
     pub(crate) fn step(&mut self) {
         for (idx, s) in self.seeds.iter_mut().enumerate() {
