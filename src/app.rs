@@ -201,38 +201,43 @@ impl App {
         let firmware_vendor = system::firmware_vendor();
         let palette = self.water.palette();
         let seeds = self.water.seed_count();
-        let state = if self.paused { "PAUSED" } else { "RUN" };
+        let state = if self.paused { "PAUSED" } else { "RUN   " };
         let fps = self.clock.fps();
         let work = self.clock.work_tenths_ms();
         let cap = self.frame_cap.target_fps();
         let backbuffer = self.display.backbuffer_mut();
 
-        let mut top = StackBuf::<128>::new();
-        let _ = write!(
-            top,
-            "{}x{} | {:?} | SEEDS:{} | SPD:{} | {} | ",
-            width, height, palette, seeds, self.speed, state
-        );
+        let mut top = StackBuf::<112>::new();
         match cap {
             Some(target) => {
-                let _ = write!(top, "{}/{}FPS", fps, target);
+                let _ = write!(top, "{:>3}/{:<3}FPS", fps, target);
             }
             None => {
-                let _ = write!(top, "{}FPS (MAX)", fps);
+                let _ = write!(top, "{:>4}FPS MAX", fps);
             }
         }
-        let _ = write!(top, " ({}.{}MS) | [H] HUD", work / 10, work % 10);
+        let _ = write!(
+            top,
+            " ({:>2}.{}MS) | {} | SPD:{} | SEEDS:{:>2} | [?] HELP | [H] HUD",
+            work / 10,
+            work % 10,
+            state,
+            self.speed,
+            seeds,
+        );
         hud::draw_top_banner(backbuffer, width, height, top.as_str());
         hud::draw_palette_swatches(backbuffer, width, height, palette);
 
         let mut bottom = StackBuf::<112>::new();
         let _ = write!(
             bottom,
-            "{} | UEFI {}.{} ({}) | LMB:SPAWN RMB:WAVE WHEEL:SEEDS",
+            "{} | UEFI {}.{} ({}) | {}x{}",
             TARGET_ARCH,
             uefi_revision.major(),
             uefi_revision.minor(),
             firmware_vendor,
+            width,
+            height,
         );
         hud::draw_bottom_banner(backbuffer, width, height, bottom.as_str());
     }

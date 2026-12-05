@@ -44,8 +44,8 @@ fn fill_glyph_scaled(
     }
 }
 
-fn draw_strip(buffer: &mut [BltPixel], width: usize, height: usize, text: &str, bottom: bool) {
-    if width == 0 || height == 0 {
+pub(super) fn draw_pill(buffer: &mut [BltPixel], width: usize, height: usize, left_x: usize, top_y: usize, text: &str, top_border: bool) {
+    if width == 0 || height == 0 || left_x >= width || top_y >= height {
         return;
     }
 
@@ -54,23 +54,22 @@ fn draw_strip(buffer: &mut [BltPixel], width: usize, height: usize, text: &str, 
     let char_w = GLYPH_W * scale;
     let char_h = GLYPH_H * scale;
 
-    let box_w = (text.len() * char_w + pad * 2).min(width);
-    let box_h = (char_h + pad * 2).min(height);
-    let top_y = if bottom { height.saturating_sub(box_h) } else { 0 };
+    let box_w = (text.len() * char_w + pad * 2).min(width - left_x);
+    let box_h = (char_h + pad * 2).min(height - top_y);
 
     // 1. Deep translucent backdrop (~18% brightness) + crisp accent border
     for y in top_y..(top_y + box_h).min(height) {
         let row = y * width;
-        for px in &mut buffer[row..row + box_w] {
+        for px in &mut buffer[row + left_x..row + left_x + box_w] {
             px.red = (px.red >> 3) + (px.red >> 4);
             px.green = (px.green >> 3) + (px.green >> 4);
             px.blue = (px.blue >> 3) + (px.blue >> 4);
         }
     }
     if box_h > 0 {
-        let border_y = if bottom { top_y } else { box_h - 1 };
+        let border_y = if top_border { top_y } else { top_y + box_h - 1 };
         let border_row = border_y * width;
-        buffer[border_row..border_row + box_w].fill(BltPixel::new(110, 145, 185));
+        buffer[border_row + left_x..border_row + left_x + box_w].fill(BltPixel::new(110, 145, 185));
     }
 
     // 2. Render crisp glyphs with a 1px dark drop shadow for high contrast over bright foam
@@ -80,7 +79,7 @@ fn draw_strip(buffer: &mut [BltPixel], width: usize, height: usize, text: &str, 
     let text_y = top_y + pad;
 
     for (idx, byte) in text.bytes().enumerate() {
-        let base_x = pad + idx * char_w;
+        let base_x = left_x + pad + idx * char_w;
         if base_x + char_w > width {
             break;
         }
@@ -101,10 +100,12 @@ fn draw_strip(buffer: &mut [BltPixel], width: usize, height: usize, text: &str, 
 
 /// Render a high-contrast status banner docked to the top-left edge of the framebuffer.
 pub(crate) fn draw_top_banner(buffer: &mut [BltPixel], width: usize, height: usize, text: &str) {
-    draw_strip(buffer, width, height, text, false);
+    draw_pill(buffer, width, height, 0, 0, text, false);
 }
 
-/// Render a high-contrast telemetry and controls banner docked to the bottom-left edge of the framebuffer.
+/// Render a high-contrast telemetry banner docked to the bottom-left edge of the framebuffer.
 pub(crate) fn draw_bottom_banner(buffer: &mut [BltPixel], width: usize, height: usize, text: &str) {
-    draw_strip(buffer, width, height, text, true);
+    let scale = ui_scale(width);
+    let box_h = GLYPH_H * scale + 14 * scale;
+    draw_pill(buffer, width, height, 0, height.saturating_sub(box_h), text, true);
 }

@@ -3,6 +3,7 @@
 use uefi::proto::console::gop::BltPixel;
 
 use super::glyph::GLYPH_H;
+use super::glyph::GLYPH_W;
 use crate::voronoi_water::Palette;
 
 const PALETTES: [Palette; 4] = [Palette::Ocean, Palette::Lava, Palette::Emerald, Palette::Monochrome];
@@ -13,6 +14,15 @@ fn swatch_color(palette: Palette) -> BltPixel {
         Palette::Lava => BltPixel::new(235, 75, 25),
         Palette::Emerald => BltPixel::new(25, 195, 115),
         Palette::Monochrome => BltPixel::new(190, 195, 205),
+    }
+}
+
+fn palette_label(palette: Palette) -> &'static str {
+    match palette {
+        Palette::Ocean => "OCEAN",
+        Palette::Lava => "LAVA",
+        Palette::Emerald => "EMERALD",
+        Palette::Monochrome => "MONO",
     }
 }
 
@@ -54,13 +64,20 @@ fn fill_rect(buffer: &mut [BltPixel], width: usize, height: usize, x0: usize, y0
     }
 }
 
-/// Draw clickable palette selector swatches in the bottom-right corner of the HUD.
+/// Draw the active palette label and clickable selector swatches in the bottom-right corner of the HUD.
 pub(crate) fn draw_palette_swatches(buffer: &mut [BltPixel], width: usize, height: usize, active: Palette) {
     let Some(layout) = compute_layout(width, height) else {
         return;
     };
 
     let scale = super::ui_scale(width);
+    let pad = 7 * scale;
+    let label = palette_label(active);
+    let label_w = label.len() * GLYPH_W * scale + pad * 2;
+    if layout.start_x >= label_w {
+        super::draw_pill(buffer, width, height, layout.start_x - label_w, layout.top_y, label, true);
+    }
+
     let border = scale;
     let dark = BltPixel::new(10, 16, 26);
     let highlight = BltPixel::new(248, 252, 255);
