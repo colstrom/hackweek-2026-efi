@@ -64,15 +64,15 @@ fn fill_rect(buffer: &mut [BltPixel], width: usize, height: usize, x0: usize, y0
     }
 }
 
-/// Draw the active palette label and clickable selector swatches in the bottom-right corner of the HUD.
-pub(crate) fn draw_palette_swatches(buffer: &mut [BltPixel], width: usize, height: usize, active: Palette) {
+/// Draw the active palette label (or rave Easter egg banner) and clickable swatches in the bottom-right HUD.
+pub(crate) fn draw_palette_swatches(buffer: &mut [BltPixel], width: usize, height: usize, active: Palette, rave: bool) {
     let Some(layout) = compute_layout(width, height) else {
         return;
     };
 
     let scale = super::ui_scale(width);
     let pad = 7 * scale;
-    let label = palette_label(active);
+    let label = if rave { "THE SYSTEM IS DOWN" } else { palette_label(active) };
     let label_w = label.len() * GLYPH_W * scale + pad * 2;
     if layout.start_x >= label_w {
         super::draw_pill(buffer, width, height, layout.start_x - label_w, layout.top_y, label, true);

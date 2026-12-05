@@ -123,8 +123,8 @@ pub(crate) fn draw_bottom_banner(buffer: &mut [BltPixel], width: usize, height: 
     draw_pill(buffer, width, height, 0, height.saturating_sub(box_h), text, true);
 }
 
-/// Hit-test fixed-column interactive badges on the top-left and top-right HUD pills.
-pub(crate) fn hit_test_top_banner(width: usize, height: usize, px: usize, py: usize) -> Option<Action> {
+/// Hit-test fixed-column interactive badges on the top-left and top-right HUD pills (`right_click` toggles rave on lights).
+pub(crate) fn hit_test_top_banner(width: usize, height: usize, px: usize, py: usize, right_click: bool) -> Option<Action> {
     if width == 0 || height == 0 {
         return None;
     }
@@ -138,16 +138,16 @@ pub(crate) fn hit_test_top_banner(width: usize, height: usize, px: usize, py: us
 
     let right_w = TOP_RIGHT_TEXT.len() * char_w + pad * 2;
     if width >= right_w && px >= width - right_w {
-        return Some(Action::ToggleHelp);
+        return (!right_click).then_some(Action::ToggleHelp);
     }
 
     if px < pad {
         return None;
     }
     match (px - pad) / char_w {
-        0..=9 => Some(Action::CycleFrameCap),
-        22..=27 => Some(Action::TogglePause),
-        50..=59 => Some(Action::ToggleLights),
+        0..=9 if !right_click => Some(Action::CycleFrameCap),
+        22..=27 if !right_click => Some(Action::TogglePause),
+        50..=59 => Some(if right_click { Action::ToggleRave } else { Action::ToggleLights }),
         _ => None,
     }
 }

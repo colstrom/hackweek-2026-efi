@@ -38,6 +38,9 @@ pub(crate) struct App {
     paused: bool,
     show_hud: bool,
     show_help: bool,
+    rave: bool,
+    light_flips: u8,
+    frames_since_flip: u8,
     invert_scroll: bool,
     should_quit: bool,
 }
@@ -60,6 +63,9 @@ impl App {
             paused: false,
             show_hud: true,
             show_help: false,
+            rave: false,
+            light_flips: 0,
+            frames_since_flip: 0,
             invert_scroll: nvram::load_invert_scroll(),
             should_quit: false,
         }
@@ -68,7 +74,7 @@ impl App {
     /// Run the main event and render loop until the user requests exit.
     pub(crate) fn run(&mut self) {
         loop {
-            let mut dirty = !self.paused;
+            let mut dirty = !self.paused || self.rave;
 
             keyboard::poll(|action| {
                 dirty = true;
@@ -83,6 +89,11 @@ impl App {
                 dirty = true;
             }
 
+            self.frames_since_flip = self.frames_since_flip.saturating_add(1);
+            if self.frames_since_flip > 45 {
+                self.light_flips = 0;
+            }
+
             if self.paused {
                 if self.water.step_impulses() {
                     dirty = true;
@@ -90,6 +101,11 @@ impl App {
             } else {
                 self.water.step();
                 self.tick = self.tick.wrapping_add(self.speed);
+            }
+
+            if self.rave && (self.tick & 7) == 0 {
+                self.water.rave_pulse();
+                dirty = true;
             }
 
             if dirty {
@@ -114,14 +130,35 @@ impl App {
                 self.water.reset();
                 self.speed = 1;
                 self.paused = false;
+                self.rave = false;
+                self.light_flips = 0;
                 log::info!("Simulation reset");
             }
             Action::TogglePause => self.paused = !self.paused,
             Action::ToggleHud => self.show_hud = !self.show_hud,
             Action::ToggleHelp => self.show_help = !self.show_help,
             Action::ToggleLights => {
-                let on = self.water.toggle_lights();
-                log::info!("Lights: {}", if on { "ON" } else { "OFF" });
+                if self.rave {
+                    self.rave = false;
+                    self.light_flips = 0;
+                    self.water.set_lights(true);
+                } else {
+                    self.light_flips = self.light_flips.saturating_add(1);
+                    self.frames_since_flip = 0;
+                    if self.light_flips >= 6 {
+                        self.rave = true;
+                        log::info!("THE SYSTEM IS DOWN!");
+                    } else {
+                        self.water.toggle_lights();
+                    }
+                }
+            }
+            Action::ToggleRave => {
+                self.rave = !self.rave;
+                self.light_flips = 0;
+                if !self.rave {
+                    self.water.set_lights(true);
+                }
             }
             Action::ToggleInvertScroll => {
                 self.invert_scroll = !self.invert_scroll;
@@ -174,7 +211,7 @@ impl App {
             {
                 self.apply(Action::SetPalette(palette));
             } else if self.show_hud
-                && let Some(action) = hud::hit_test_top_banner(width, height, self.pointer.px, self.pointer.py)
+                && let Some(action) = hud::hit_test_top_banner(width, height, self.pointer.px, self.pointer.py, false)
             {
                 self.apply(action);
             } else {
@@ -182,7 +219,13 @@ impl App {
             }
         }
         if self.pointer.right_clicked {
-            self.water.shockwave(self.pointer.vx, self.pointer.vy);
+            if self.show_hud
+                && let Some(action) = hud::hit_test_top_banner(width, height, self.pointer.px, self.pointer.py, true)
+            {
+                self.apply(action);
+            } else {
+                self.water.shockwave(self.pointer.vx, self.pointer.vy);
+            }
         }
         self.water.hover_wake(self.pointer.vx, self.pointer.vy);
         true
@@ -224,7 +267,13 @@ impl App {
         let palette = self.water.palette();
         let seeds = self.water.seed_count();
         let state = if self.paused { "PAUSED" } else { "ACTIVE" };
-        let lights = if self.water.lights_on() { "LIGHTS:ON " } else { "LIGHTS:OFF" };
+        let lights = if self.rave {
+            "LIGHT:RAVE"
+        } else if self.water.lights_on() {
+            "LIGHTS:ON "
+        } else {
+            "LIGHTS:OFF"
+        };
         let fps = self.clock.fps();
         let work = self.clock.work_tenths_ms();
         let cap = self.frame_cap.target_fps();
@@ -250,7 +299,7 @@ impl App {
             lights,
         );
         hud::draw_top_banner(backbuffer, width, height, top.as_str());
-        hud::draw_palette_swatches(backbuffer, width, height, palette);
+        hud::draw_palette_swatches(backbuffer, width, height, palette, self.rave);
 
         let mut bottom = StackBuf::<112>::new();
         let _ = write!(

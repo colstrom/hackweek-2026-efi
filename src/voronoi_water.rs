@@ -41,7 +41,6 @@ impl VoronoiWater {
     /// Initialize a new water simulation sized for a `width x height` framebuffer.
     pub(crate) fn new(width: usize, height: usize) -> Self {
         let virtual_height = ((height as i64 * VIRTUAL_W as i64) / width.max(1) as i64) as i32;
-        // Scale block size at high resolutions (2x2 up to ~1080p, 3x3 at 1440p, 4x4 at 4K)
         let step = (width / VIRTUAL_WIDTH).clamp(2, 4);
 
         let mut rng: u32 = 0x1337_CAFE;
@@ -103,6 +102,7 @@ impl VoronoiWater {
 
     /// Reset the simulation back to `DEFAULT_SEEDS` with freshly generated positions and velocities.
     pub(crate) fn reset(&mut self) {
+        self.lights_on = true;
         self.seeds.clear();
         while self.seeds.len() < DEFAULT_SEEDS {
             self.seeds.push(Seed::random(&mut self.rng, self.virtual_height));
@@ -112,6 +112,11 @@ impl VoronoiWater {
     /// Return whether ambient lighting is currently enabled.
     pub(crate) fn lights_on(&self) -> bool {
         self.lights_on
+    }
+
+    /// Set ambient lighting directly.
+    pub(crate) fn set_lights(&mut self, on: bool) {
+        self.lights_on = on;
     }
 
     /// Toggle ambient lighting on or off and return the new state.
@@ -134,6 +139,20 @@ impl VoronoiWater {
     pub(crate) fn cycle_palette(&mut self) -> Palette {
         self.palette = self.palette.next();
         self.palette
+    }
+
+    /// Hop to a different palette using the internal PRNG state (for light-switch rave mode).
+    pub(crate) fn rave_pulse(&mut self) {
+        self.lights_on = !self.lights_on;
+        let prev = self.palette;
+        for _ in 0..4 {
+            self.rng = self.rng.wrapping_mul(1664525).wrapping_add(1013904223);
+            let next = Palette::from_hash(self.rng);
+            if next != prev {
+                self.palette = next;
+                break;
+            }
+        }
     }
 
     /// Advance all Voronoi seeds by one simulation tick.
