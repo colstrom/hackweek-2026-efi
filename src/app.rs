@@ -1,8 +1,10 @@
 // src/app.rs
 
 pub(crate) mod action;
+mod lights;
 
 use action::Action;
+use lights::LightSwitch;
 
 use crate::device::clock::FrameCap;
 use crate::device::clock::FrameClock;
@@ -23,14 +25,12 @@ pub(crate) struct App {
     tablet: Option<UsbTablet>,
     pointer: PointerState,
     water: VoronoiWater,
+    lights: LightSwitch,
     tick: i32,
     speed: i32,
     paused: bool,
     show_hud: bool,
     show_help: bool,
-    rave: bool,
-    light_flips: u8,
-    frames_since_flip: u8,
     invert_scroll: bool,
     should_quit: bool,
 }
@@ -48,14 +48,12 @@ impl App {
             tablet: UsbTablet::claim(),
             pointer: PointerState::default(),
             water: VoronoiWater::new(width, height),
+            lights: LightSwitch::default(),
             tick: 0,
             speed: 1,
             paused: false,
             show_hud: true,
             show_help: false,
-            rave: false,
-            light_flips: 0,
-            frames_since_flip: 0,
             invert_scroll: nvram::load_invert_scroll(),
             should_quit: false,
         }
@@ -64,7 +62,7 @@ impl App {
     /// Run the main event and render loop until the user requests exit.
     pub(crate) fn run(&mut self) {
         loop {
-            let mut dirty = !self.paused || self.rave;
+            let mut dirty = !self.paused || self.lights.is_rave();
 
             keyboard::poll(|action| {
                 dirty = true;
@@ -79,10 +77,7 @@ impl App {
                 dirty = true;
             }
 
-            self.frames_since_flip = self.frames_since_flip.saturating_add(1);
-            if self.frames_since_flip > 45 {
-                self.light_flips = 0;
-            }
+            self.lights.tick();
 
             if self.paused {
                 if self.water.step_impulses() {
@@ -93,7 +88,7 @@ impl App {
                 self.tick = self.tick.wrapping_add(self.speed);
             }
 
-            if self.rave && (self.tick & 7) == 0 {
+            if self.lights.is_rave() && (self.tick & 7) == 0 {
                 self.water.rave_pulse();
                 dirty = true;
             }
@@ -118,36 +113,24 @@ impl App {
             }
             Action::Reset => {
                 self.water.reset();
+                self.lights.reset();
                 self.speed = 1;
                 self.paused = false;
-                self.rave = false;
-                self.light_flips = 0;
                 log::info!("Simulation reset");
             }
             Action::TogglePause => self.paused = !self.paused,
             Action::ToggleHud => self.show_hud = !self.show_hud,
             Action::ToggleHelp => self.show_help = !self.show_help,
             Action::ToggleLights => {
-                if self.rave {
-                    self.rave = false;
-                    self.light_flips = 0;
-                    self.water.set_lights(true);
-                } else {
-                    self.light_flips = self.light_flips.saturating_add(1);
-                    self.frames_since_flip = 0;
-                    if self.light_flips >= 6 {
-                        self.rave = true;
-                        log::info!("THE SYSTEM IS DOWN!");
-                    } else {
-                        self.water.toggle_lights();
-                    }
+                self.lights.toggle();
+                if !self.lights.is_rave() {
+                    self.water.set_lights(self.lights.is_on());
                 }
             }
             Action::ToggleRave => {
-                self.rave = !self.rave;
-                self.light_flips = 0;
-                if !self.rave {
-                    self.water.set_lights(true);
+                self.lights.toggle_rave();
+                if !self.lights.is_rave() {
+                    self.water.set_lights(self.lights.is_on());
                 }
             }
             Action::ToggleInvertScroll => {
@@ -234,7 +217,7 @@ impl App {
             seeds: self.water.seed_count(),
             palette: self.water.palette(),
             lights_on: self.water.lights_on(),
-            rave: self.rave,
+            rave: self.lights.is_rave(),
         };
 
         let backbuffer = self.display.backbuffer_mut();

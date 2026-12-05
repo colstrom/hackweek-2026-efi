@@ -119,12 +119,6 @@ impl VoronoiWater {
         self.lights_on = on;
     }
 
-    /// Toggle ambient lighting on or off and return the new state.
-    pub(crate) fn toggle_lights(&mut self) -> bool {
-        self.lights_on = !self.lights_on;
-        self.lights_on
-    }
-
     /// Return the active color palette.
     pub(crate) fn palette(&self) -> Palette {
         self.palette
