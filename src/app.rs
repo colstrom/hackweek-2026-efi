@@ -81,7 +81,11 @@ impl App {
                 dirty = true;
             }
 
-            if !self.paused {
+            if self.paused {
+                if self.water.step_impulses() {
+                    dirty = true;
+                }
+            } else {
                 self.water.step();
                 self.tick = self.tick.wrapping_add(self.speed);
             }

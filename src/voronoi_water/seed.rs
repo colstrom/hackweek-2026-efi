@@ -35,6 +35,11 @@ impl Seed {
         Self { x, y, vx, vy }
     }
 
+    /// Return `true` if this seed currently has shockwave velocity above normal drift speed.
+    pub(super) fn is_boosted(&self) -> bool {
+        self.vx.abs() > 2 || self.vy.abs() > 2
+    }
+
     /// Apply a radial velocity impulse away from `(cx, cy)` when within `radius`.
     pub(super) fn repel_from(&mut self, cx: i32, cy: i32, radius: i32, shift: u32) {
         let dx = self.x - cx;

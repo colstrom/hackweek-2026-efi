@@ -130,6 +130,18 @@ impl VoronoiWater {
         }
     }
 
+    /// Advance and damp only seeds carrying shockwave momentum, returning `true` if any moved.
+    pub(crate) fn step_impulses(&mut self) -> bool {
+        let mut moved = false;
+        for s in self.seeds.iter_mut() {
+            if s.is_boosted() {
+                s.advance(self.virtual_height);
+                moved = true;
+            }
+        }
+        moved
+    }
+
     fn sample(&self, px: i32, py: i32, tick: i32) -> BltPixel {
         let mut d1 = i32::MAX;
         let mut d2 = i32::MAX;
