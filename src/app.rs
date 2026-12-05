@@ -103,6 +103,13 @@ impl App {
     fn apply(&mut self, action: Action) {
         match action {
             Action::Quit => self.should_quit = true,
+            Action::Escape => {
+                if self.show_help {
+                    self.show_help = false;
+                } else {
+                    self.should_quit = true;
+                }
+            }
             Action::Reset => {
                 self.water.reset();
                 self.speed = 1;
@@ -159,13 +166,13 @@ impl App {
         }
         if self.pointer.left_clicked {
             if self.show_hud
-                && let Some(action) = hud::hit_test_top_banner(width, height, self.pointer.px, self.pointer.py)
-            {
-                self.apply(action);
-            } else if self.show_hud
                 && let Some(palette) = hud::hit_test_swatch(width, height, self.pointer.px, self.pointer.py)
             {
                 self.apply(Action::SetPalette(palette));
+            } else if self.show_hud
+                && let Some(action) = hud::hit_test_top_banner(width, height, self.pointer.px, self.pointer.py)
+            {
+                self.apply(action);
             } else {
                 self.water.spawn_seed(self.pointer.vx, self.pointer.vy);
             }

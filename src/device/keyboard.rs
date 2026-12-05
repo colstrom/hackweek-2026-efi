@@ -9,7 +9,7 @@ use crate::voronoi_water::Palette;
 
 fn map_key(key: Key) -> Option<Action> {
     match key {
-        Key::Special(ScanCode::ESCAPE) => Some(Action::Quit),
+        Key::Special(ScanCode::ESCAPE) => Some(Action::Escape),
         Key::Printable(c) => match char::from(c) {
             'q' | 'Q' => Some(Action::Quit),
             'r' | 'R' => Some(Action::Reset),
