@@ -80,10 +80,13 @@ impl VoronoiWater {
         self.seeds.len()
     }
 
-    /// Spawn a new seed at virtual coordinates `(vx, vy)`, recycling the oldest if at `MAX_SEEDS`.
+    /// Spawn a new seed near virtual coordinates `(vx, vy)` with subtle jitter to prevent stacking.
     pub(crate) fn spawn_seed(&mut self, vx: i32, vy: i32) {
-        let x = vx.clamp(1, VIRTUAL_W - 1);
-        let y = vy.clamp(1, self.virtual_height.max(2) - 1);
+        self.rng = self.rng.wrapping_mul(1664525).wrapping_add(1013904223);
+        let jx = ((self.rng >> 8) % 9) as i32 - 4;
+        let jy = ((self.rng >> 16) % 9) as i32 - 4;
+        let x = (vx + jx).clamp(1, VIRTUAL_W - 1);
+        let y = (vy + jy).clamp(1, self.virtual_height.max(2) - 1);
         if self.seeds.len() >= MAX_SEEDS {
             self.seeds.remove(0);
         }
@@ -197,7 +200,7 @@ impl VoronoiWater {
                 d1 = dist_sq;
                 nearest_dx = dx;
                 nearest_dy = dy;
-            } else if dist_sq < d2 {
+            } else if dist_sq < d2 && (dx != nearest_dx || dy != nearest_dy) {
                 d2 = dist_sq;
             }
         }
