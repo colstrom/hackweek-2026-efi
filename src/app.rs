@@ -264,6 +264,7 @@ impl App {
                 height,
                 self.pointer.px,
                 self.pointer.py,
+                self.tool,
                 self.pointer.left_down,
                 self.pointer.right_down,
             );
