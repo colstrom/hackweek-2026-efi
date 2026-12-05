@@ -6,11 +6,12 @@ use super::glyph;
 use super::glyph::GLYPH_H;
 use super::glyph::GLYPH_W;
 
-const HELP_LINES: [&str; 12] = [
+const HELP_LINES: [&str; 13] = [
     "CONTROLS & SHORTCUTS",
     "--------------------",
     "[SPACE]    PAUSE / RESUME",
     "[P / 1-4]  CYCLE / SELECT PALETTE",
+    "[L]        TOGGLE LIGHT SWITCH",
     "[, / .]    ADJUST SEED COUNT",
     "[- / +]    ADJUST WAVE SPEED",
     "[[ / ]]    CYCLE GOP RESOLUTION",
