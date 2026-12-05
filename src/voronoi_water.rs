@@ -17,7 +17,6 @@ const VIRTUAL_W: i32 = VIRTUAL_WIDTH as i32;
 const DEFAULT_SEEDS: usize = 24;
 const MIN_SEEDS: usize = 4;
 const MAX_SEEDS: usize = 64;
-const GRAB_RADIUS: i32 = 36;
 
 fn fill_block(target: &mut [BltPixel], width: usize, height: usize, x: usize, y: usize, step: usize, pixel: BltPixel) {
     let max_dy = step.min(height - y);
@@ -84,43 +83,24 @@ impl VoronoiWater {
         self.seeds.len()
     }
 
-    /// Spawn a new seed near virtual coordinates `(vx, vy)` with subtle jitter to prevent stacking.
-    pub(crate) fn spawn_seed(&mut self, vx: i32, vy: i32) {
-        self.rng = self.rng.wrapping_mul(1664525).wrapping_add(1013904223);
-        let jx = ((self.rng >> 8) % 9) as i32 - 4;
-        let jy = ((self.rng >> 16) % 9) as i32 - 4;
-        let x = (vx + jx).clamp(1, VIRTUAL_W - 1);
-        let y = (vy + jy).clamp(1, self.virtual_height.max(2) - 1);
-        if self.seeds.len() >= MAX_SEEDS {
-            self.seeds.remove(0);
-            self.grabbed = None;
-        }
-        self.seeds.push(Seed::at(x, y, &mut self.rng));
-    }
-
     /// Return `true` if a seed is currently grabbed by the pointer.
     pub(crate) fn is_grabbing(&self) -> bool {
         self.grabbed.is_some()
     }
 
-    /// Lock onto the nearest seed within `GRAB_RADIUS` of `(vx, vy)`, returning `true` if one was grabbed.
-    pub(crate) fn try_grab_seed(&mut self, vx: i32, vy: i32) -> bool {
+    /// Grab the Voronoi seed owning the cell under `(vx, vy)`.
+    pub(crate) fn grab_nearest_seed(&mut self, vx: i32, vy: i32) {
         let best = self
             .seeds
             .iter()
             .enumerate()
-            .filter_map(|(idx, s)| {
-                let d2 = s.dist_sq_to(vx, vy);
-                (d2 <= GRAB_RADIUS * GRAB_RADIUS).then_some((idx, d2))
-            })
-            .min_by_key(|&(_, d2)| d2)
+            .min_by_key(|&(_, s)| s.dist_sq_to(vx, vy))
             .map(|(idx, _)| idx);
 
         self.grabbed = best;
         if let Some(idx) = best {
             self.seeds[idx].drag_to(vx, vy, self.virtual_height);
         }
-        best.is_some()
     }
 
     /// Move the currently grabbed seed to `(vx, vy)`.
