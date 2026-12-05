@@ -15,7 +15,7 @@ use uefi::proto::console::gop::BltPixel;
 
 use crate::app::action::Action;
 
-const TOP_RIGHT_TEXT: &str = "[?] | [H]";
+const TOP_RIGHT_TEXT: &str = "[?]";
 
 pub(super) fn ui_scale(width: usize) -> usize {
     (width / 640).clamp(2, 4)
@@ -104,7 +104,7 @@ pub(super) fn draw_pill(buffer: &mut [BltPixel], width: usize, height: usize, le
     }
 }
 
-/// Render the top-left status banner and top-right `[?] | [H]` action pill.
+/// Render the top-left status banner and top-right `[?]` help button.
 pub(crate) fn draw_top_banner(buffer: &mut [BltPixel], width: usize, height: usize, text: &str) {
     draw_pill(buffer, width, height, 0, 0, text, false);
 
@@ -138,15 +138,7 @@ pub(crate) fn hit_test_top_banner(width: usize, height: usize, px: usize, py: us
 
     let right_w = TOP_RIGHT_TEXT.len() * char_w + pad * 2;
     if width >= right_w && px >= width - right_w {
-        let local_x = px - (width - right_w);
-        if local_x < pad {
-            return None;
-        }
-        return match (local_x - pad) / char_w {
-            0..=2 => Some(Action::ToggleHelp),
-            6..=8 => Some(Action::ToggleHud),
-            _ => None,
-        };
+        return Some(Action::ToggleHelp);
     }
 
     if px < pad {
