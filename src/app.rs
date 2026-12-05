@@ -125,6 +125,10 @@ impl App {
             Action::TogglePause => self.paused = !self.paused,
             Action::ToggleHud => self.show_hud = !self.show_hud,
             Action::ToggleHelp => self.show_help = !self.show_help,
+            Action::ToggleShaderMode => {
+                let mode = self.water.toggle_mode();
+                log::info!("Shader mode: {mode:?}");
+            }
             Action::TogglePointerMode => {
                 self.tool = self.tool.next();
                 if self.tool != PointerTool::Grab && self.water.is_grabbing() {

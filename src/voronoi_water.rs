@@ -3,6 +3,7 @@
 mod palette;
 mod ripple;
 mod seed;
+mod web;
 
 use alloc::vec::Vec;
 
@@ -10,6 +11,7 @@ pub(crate) use palette::Palette;
 use ripple::RipplePool;
 use seed::Seed;
 use uefi::proto::console::gop::BltPixel;
+use web::SlidingWeb;
 
 use crate::VIRTUAL_WIDTH;
 
@@ -17,6 +19,24 @@ const VIRTUAL_W: i32 = VIRTUAL_WIDTH as i32;
 const DEFAULT_SEEDS: usize = 24;
 const MIN_SEEDS: usize = 4;
 const MAX_SEEDS: usize = 64;
+
+/// Active water rendering mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(crate) enum ShaderMode {
+    #[default]
+    Caustics,
+    PixelWeb,
+}
+
+impl ShaderMode {
+    /// Toggle between dynamic Voronoi caustics and dual sliding-web pixel-art mode.
+    pub(crate) fn toggle(self) -> Self {
+        match self {
+            Self::Caustics => Self::PixelWeb,
+            Self::PixelWeb => Self::Caustics,
+        }
+    }
+}
 
 fn fill_block(target: &mut [BltPixel], width: usize, height: usize, x: usize, y: usize, step: usize, pixel: BltPixel) {
     let max_dy = step.min(height - y);
@@ -33,12 +53,14 @@ pub(crate) struct VoronoiWater {
     height: usize,
     virtual_height: i32,
     step: usize,
+    mode: ShaderMode,
     palette: Palette,
     lights_on: bool,
     rng: u32,
     seeds: Vec<Seed>,
     grabbed: Option<usize>,
     ripples: RipplePool,
+    web: SlidingWeb,
 }
 
 impl VoronoiWater {
@@ -49,19 +71,28 @@ impl VoronoiWater {
 
         let mut rng: u32 = 0x1337_CAFE;
         let seeds = (0..DEFAULT_SEEDS).map(|_| Seed::random(&mut rng, virtual_height)).collect();
+        let web = SlidingWeb::new(&mut rng);
 
         Self {
             width,
             height,
             virtual_height,
             step,
+            mode: ShaderMode::default(),
             palette: Palette::default(),
             lights_on: true,
             rng,
             seeds,
             grabbed: None,
             ripples: RipplePool::default(),
+            web,
         }
+    }
+
+    /// Toggle between Voronoi caustics and dual sliding-web pixel-art mode.
+    pub(crate) fn toggle_mode(&mut self) -> ShaderMode {
+        self.mode = self.mode.toggle();
+        self.mode
     }
 
     /// Return the active number of Voronoi seeds.
@@ -253,6 +284,15 @@ impl VoronoiWater {
         active
     }
 
+    fn apply_lighting(&self, mut pixel: BltPixel) -> BltPixel {
+        if !self.lights_on {
+            pixel.red >>= 2;
+            pixel.green >>= 2;
+            pixel.blue >>= 2;
+        }
+        pixel
+    }
+
     fn sample(&self, px: i32, py: i32, tick: i32) -> BltPixel {
         let mut d1 = i32::MAX;
         let mut d2 = i32::MAX;
@@ -280,27 +320,32 @@ impl VoronoiWater {
         let wave = ((disp_x + tick) ^ (disp_y - tick)) & 0x3F;
         let edge = (d2 - d1).clamp(0, 4096) >> 5;
         let foam = (if edge < 18 { (18 - edge) * 10 } else { 0 }) + r_foam;
-
-        let mut pixel = self.palette.shade(wave, foam);
-        if !self.lights_on {
-            pixel.red >>= 2;
-            pixel.green >>= 2;
-            pixel.blue >>= 2;
-        }
-        pixel
+        self.apply_lighting(self.palette.shade(wave, foam))
     }
 
-    /// Render the Voronoi caustics field into `target` using adaptive `step x step` pixel blocks.
+    /// Render the active water shader into target.
     pub(crate) fn render(&self, target: &mut [BltPixel], tick: i32) {
         let scale_fp = ((VIRTUAL_W as i64) << 16) / self.width.max(1) as i64;
-        let step = self.step;
+        let step = match self.mode {
+            ShaderMode::Caustics => self.step,
+            ShaderMode::PixelWeb => (self.width / 1280).clamp(1, 2),
+        };
 
         for y in (0..self.height).step_by(step) {
             let py = ((y as i64 * scale_fp) >> 16) as i32;
 
             for x in (0..self.width).step_by(step) {
                 let px = ((x as i64 * scale_fp) >> 16) as i32;
-                let pixel = self.sample(px, py, tick);
+                let pixel = match self.mode {
+                    ShaderMode::Caustics => self.sample(px, py, tick),
+                    ShaderMode::PixelWeb => {
+                        let (rw_x, rw_y, r_foam) = self.ripples.sample(px, py);
+                        let raw = self
+                            .web
+                            .sample((x / step) as i32, (y / step) as i32, tick, rw_x, rw_y, r_foam, self.palette);
+                        self.apply_lighting(raw)
+                    }
+                };
                 fill_block(target, self.width, self.height, x, y, step, pixel);
             }
         }

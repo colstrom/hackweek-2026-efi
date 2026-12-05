@@ -6,10 +6,11 @@ use super::glyph;
 use super::glyph::GLYPH_H;
 use super::glyph::GLYPH_W;
 
-const HELP_LINES: [&str; 14] = [
+const HELP_LINES: [&str; 15] = [
     "CONTROLS & SHORTCUTS",
     "--------------------",
     "[SPACE]    PAUSE / RESUME",
+    "[M]        CAUSTICS / PIXEL WEB",
     "[P / 1-4]  CYCLE / SELECT PALETTE",
     "[L]        LIGHT SWITCH (SHIFT:RAVE)",
     "[G]        TOOL: GRAB / DROP / BOAT",
