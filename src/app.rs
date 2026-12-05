@@ -37,6 +37,7 @@ pub(crate) struct App {
     speed: i32,
     paused: bool,
     show_hud: bool,
+    show_help: bool,
     invert_scroll: bool,
     should_quit: bool,
 }
@@ -58,6 +59,7 @@ impl App {
             speed: 1,
             paused: false,
             show_hud: true,
+            show_help: false,
             invert_scroll: nvram::load_invert_scroll(),
             should_quit: false,
         }
@@ -109,6 +111,7 @@ impl App {
             }
             Action::TogglePause => self.paused = !self.paused,
             Action::ToggleHud => self.show_hud = !self.show_hud,
+            Action::ToggleHelp => self.show_help = !self.show_help,
             Action::ToggleInvertScroll => {
                 self.invert_scroll = !self.invert_scroll;
                 nvram::save_invert_scroll(self.invert_scroll);
@@ -156,6 +159,10 @@ impl App {
         }
         if self.pointer.left_clicked {
             if self.show_hud
+                && let Some(action) = hud::hit_test_top_banner(width, height, self.pointer.px, self.pointer.py)
+            {
+                self.apply(action);
+            } else if self.show_hud
                 && let Some(palette) = hud::hit_test_swatch(width, height, self.pointer.px, self.pointer.py)
             {
                 self.apply(Action::SetPalette(palette));
@@ -177,6 +184,10 @@ impl App {
 
         if self.show_hud {
             self.render_hud();
+        }
+        if self.show_help {
+            let backbuffer = self.display.backbuffer_mut();
+            hud::draw_help_overlay(backbuffer, width, height);
         }
 
         if self.pointer.visible {
@@ -213,7 +224,7 @@ impl App {
                 let _ = write!(top, "{:>3}/{:<3}FPS", fps, target);
             }
             None => {
-                let _ = write!(top, "{:>4}FPS MAX", fps);
+                let _ = write!(top, "{:>3}/MAXFPS", fps);
             }
         }
         let _ = write!(

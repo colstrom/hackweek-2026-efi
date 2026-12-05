@@ -2,14 +2,18 @@
 
 mod cursor;
 mod glyph;
+mod help;
 mod swatch;
 
 pub(crate) use cursor::draw_cursor;
 use glyph::GLYPH_H;
 use glyph::GLYPH_W;
+pub(crate) use help::draw_help_overlay;
 pub(crate) use swatch::draw_palette_swatches;
 pub(crate) use swatch::hit_test_swatch;
 use uefi::proto::console::gop::BltPixel;
+
+use crate::app::action::Action;
 
 pub(super) fn ui_scale(width: usize) -> usize {
     (width / 640).clamp(2, 4)
@@ -108,4 +112,27 @@ pub(crate) fn draw_bottom_banner(buffer: &mut [BltPixel], width: usize, height: 
     let scale = ui_scale(width);
     let box_h = GLYPH_H * scale + 14 * scale;
     draw_pill(buffer, width, height, 0, height.saturating_sub(box_h), text, true);
+}
+
+/// Hit-test fixed-column interactive badges on the top HUD banner (`FPS`, `RUN/PAUSED`, `[?] HELP`, `[H] HUD`).
+pub(crate) fn hit_test_top_banner(width: usize, height: usize, px: usize, py: usize) -> Option<Action> {
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let scale = ui_scale(width);
+    let pad = 7 * scale;
+    let char_w = GLYPH_W * scale;
+    let box_h = GLYPH_H * scale + pad * 2;
+    if py >= box_h || px < pad {
+        return None;
+    }
+
+    let col = (px - pad) / char_w;
+    match col {
+        0..=9 => Some(Action::CycleFrameCap),
+        22..=27 => Some(Action::TogglePause),
+        52..=59 => Some(Action::ToggleHelp),
+        63..=69 => Some(Action::ToggleHud),
+        _ => None,
+    }
 }
