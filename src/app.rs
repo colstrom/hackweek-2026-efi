@@ -219,7 +219,7 @@ impl App {
         let firmware_vendor = system::firmware_vendor();
         let palette = self.water.palette();
         let seeds = self.water.seed_count();
-        let state = if self.paused { "PAUSED" } else { "RUN   " };
+        let state = if self.paused { "PAUSED" } else { "ACTIVE" };
         let fps = self.clock.fps();
         let work = self.clock.work_tenths_ms();
         let cap = self.frame_cap.target_fps();
