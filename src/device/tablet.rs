@@ -33,6 +33,7 @@ pub(crate) struct TabletReport {
     pub(crate) wheel: i8,
 }
 
+/// Asynchronous xHCI interrupt-IN driver for QEMU's USB HID absolute tablet.
 pub(crate) struct UsbTablet {
     usb: ScopedProtocol<UsbIo>,
     ep_addr: u8,
@@ -132,6 +133,8 @@ impl UsbTablet {
         state.right_clicked = false;
         state.middle_clicked = false;
         state.wheel_delta = 0;
+        state.dvx = 0;
+        state.dvy = 0;
 
         let Some(report) = self.poll() else {
             return false;
@@ -149,10 +152,15 @@ impl UsbTablet {
         state.middle_down = middle;
         state.wheel_delta = report.wheel as i32;
 
+        let first_seen = !state.visible;
         state.visible = true;
         state.raw_x = report.x;
         state.raw_y = report.y;
         state.rescale(width, height);
+        if first_seen {
+            state.dvx = 0;
+            state.dvy = 0;
+        }
 
         true
     }
