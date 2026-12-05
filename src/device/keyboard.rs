@@ -16,6 +16,7 @@ fn map_key(key: Key) -> Option<Action> {
             ' ' => Some(Action::TogglePause),
             'h' | 'H' => Some(Action::ToggleHud),
             '?' | '/' => Some(Action::ToggleHelp),
+            'l' | 'L' => Some(Action::ToggleLights),
             'i' | 'I' => Some(Action::ToggleInvertScroll),
             'f' | 'F' => Some(Action::CycleFrameCap),
             '+' | '=' => Some(Action::AdjustSpeed(1)),

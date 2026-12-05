@@ -119,6 +119,10 @@ impl App {
             Action::TogglePause => self.paused = !self.paused,
             Action::ToggleHud => self.show_hud = !self.show_hud,
             Action::ToggleHelp => self.show_help = !self.show_help,
+            Action::ToggleLights => {
+                let on = self.water.toggle_lights();
+                log::info!("Lights: {}", if on { "ON" } else { "OFF" });
+            }
             Action::ToggleInvertScroll => {
                 self.invert_scroll = !self.invert_scroll;
                 nvram::save_invert_scroll(self.invert_scroll);
@@ -220,12 +224,13 @@ impl App {
         let palette = self.water.palette();
         let seeds = self.water.seed_count();
         let state = if self.paused { "PAUSED" } else { "ACTIVE" };
+        let lights = if self.water.lights_on() { "LIGHTS:ON " } else { "LIGHTS:OFF" };
         let fps = self.clock.fps();
         let work = self.clock.work_tenths_ms();
         let cap = self.frame_cap.target_fps();
         let backbuffer = self.display.backbuffer_mut();
 
-        let mut top = StackBuf::<112>::new();
+        let mut top = StackBuf::<96>::new();
         match cap {
             Some(target) => {
                 let _ = write!(top, "{:>3}/{:<3}FPS", fps, target);
@@ -236,12 +241,13 @@ impl App {
         }
         let _ = write!(
             top,
-            " ({:>2}.{}MS) | {} | SPD:{} | SEEDS:{:>2} | [?] HELP | [H] HUD",
+            " ({:>2}.{}MS) | {} | SPD:{} | SEEDS:{:>2} | {}",
             work / 10,
             work % 10,
             state,
             self.speed,
             seeds,
+            lights,
         );
         hud::draw_top_banner(backbuffer, width, height, top.as_str());
         hud::draw_palette_swatches(backbuffer, width, height, palette);

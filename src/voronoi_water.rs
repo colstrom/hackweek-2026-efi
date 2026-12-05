@@ -32,6 +32,7 @@ pub(crate) struct VoronoiWater {
     virtual_height: i32,
     step: usize,
     palette: Palette,
+    lights_on: bool,
     rng: u32,
     seeds: Vec<Seed>,
 }
@@ -52,6 +53,7 @@ impl VoronoiWater {
             virtual_height,
             step,
             palette: Palette::default(),
+            lights_on: true,
             rng,
             seeds,
         }
@@ -105,6 +107,17 @@ impl VoronoiWater {
         while self.seeds.len() < DEFAULT_SEEDS {
             self.seeds.push(Seed::random(&mut self.rng, self.virtual_height));
         }
+    }
+
+    /// Return whether ambient lighting is currently enabled.
+    pub(crate) fn lights_on(&self) -> bool {
+        self.lights_on
+    }
+
+    /// Toggle ambient lighting on or off and return the new state.
+    pub(crate) fn toggle_lights(&mut self) -> bool {
+        self.lights_on = !self.lights_on;
+        self.lights_on
     }
 
     /// Return the active color palette.
@@ -169,7 +182,13 @@ impl VoronoiWater {
         let edge = (d2 - d1).clamp(0, 4096) >> 5;
         let foam = if edge < 18 { (18 - edge) * 10 } else { 0 };
 
-        self.palette.shade(wave, foam)
+        let mut pixel = self.palette.shade(wave, foam);
+        if !self.lights_on {
+            pixel.red >>= 2;
+            pixel.green >>= 2;
+            pixel.blue >>= 2;
+        }
+        pixel
     }
 
     /// Render the Voronoi caustics field into `target` using adaptive `step x step` pixel blocks.

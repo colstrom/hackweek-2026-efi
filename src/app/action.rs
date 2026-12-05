@@ -11,6 +11,7 @@ pub(crate) enum Action {
     TogglePause,
     ToggleHud,
     ToggleHelp,
+    ToggleLights,
     ToggleInvertScroll,
     AdjustSpeed(i32),
     StepMode(isize),

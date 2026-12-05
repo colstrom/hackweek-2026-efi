@@ -15,6 +15,8 @@ use uefi::proto::console::gop::BltPixel;
 
 use crate::app::action::Action;
 
+const TOP_RIGHT_TEXT: &str = "[?] | [H]";
+
 pub(super) fn ui_scale(width: usize) -> usize {
     (width / 640).clamp(2, 4)
 }
@@ -102,9 +104,16 @@ pub(super) fn draw_pill(buffer: &mut [BltPixel], width: usize, height: usize, le
     }
 }
 
-/// Render a high-contrast status banner docked to the top-left edge of the framebuffer.
+/// Render the top-left status banner and top-right `[?] | [H]` action pill.
 pub(crate) fn draw_top_banner(buffer: &mut [BltPixel], width: usize, height: usize, text: &str) {
     draw_pill(buffer, width, height, 0, 0, text, false);
+
+    let scale = ui_scale(width);
+    let pad = 7 * scale;
+    let right_w = TOP_RIGHT_TEXT.len() * GLYPH_W * scale + pad * 2;
+    if width >= right_w {
+        draw_pill(buffer, width, height, width - right_w, 0, TOP_RIGHT_TEXT, false);
+    }
 }
 
 /// Render a high-contrast telemetry banner docked to the bottom-left edge of the framebuffer.
@@ -114,7 +123,7 @@ pub(crate) fn draw_bottom_banner(buffer: &mut [BltPixel], width: usize, height: 
     draw_pill(buffer, width, height, 0, height.saturating_sub(box_h), text, true);
 }
 
-/// Hit-test fixed-column interactive badges on the top HUD banner (`FPS`, `RUN/PAUSED`, `[?] HELP`, `[H] HUD`).
+/// Hit-test fixed-column interactive badges on the top-left and top-right HUD pills.
 pub(crate) fn hit_test_top_banner(width: usize, height: usize, px: usize, py: usize) -> Option<Action> {
     if width == 0 || height == 0 {
         return None;
@@ -123,16 +132,30 @@ pub(crate) fn hit_test_top_banner(width: usize, height: usize, px: usize, py: us
     let pad = 7 * scale;
     let char_w = GLYPH_W * scale;
     let box_h = GLYPH_H * scale + pad * 2;
-    if py >= box_h || px < pad {
+    if py >= box_h {
         return None;
     }
 
-    let col = (px - pad) / char_w;
-    match col {
+    let right_w = TOP_RIGHT_TEXT.len() * char_w + pad * 2;
+    if width >= right_w && px >= width - right_w {
+        let local_x = px - (width - right_w);
+        if local_x < pad {
+            return None;
+        }
+        return match (local_x - pad) / char_w {
+            0..=2 => Some(Action::ToggleHelp),
+            6..=8 => Some(Action::ToggleHud),
+            _ => None,
+        };
+    }
+
+    if px < pad {
+        return None;
+    }
+    match (px - pad) / char_w {
         0..=9 => Some(Action::CycleFrameCap),
         22..=27 => Some(Action::TogglePause),
-        52..=59 => Some(Action::ToggleHelp),
-        63..=69 => Some(Action::ToggleHud),
+        50..=59 => Some(Action::ToggleLights),
         _ => None,
     }
 }
