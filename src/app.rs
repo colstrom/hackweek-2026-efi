@@ -2,10 +2,7 @@
 
 pub(crate) mod action;
 
-use core::fmt::Write;
-
 use action::Action;
-use uefi::system;
 
 use crate::device::clock::FrameCap;
 use crate::device::clock::FrameClock;
@@ -14,16 +11,9 @@ use crate::device::keyboard;
 use crate::device::tablet::PointerState;
 use crate::device::tablet::UsbTablet;
 use crate::hud;
+use crate::hud::HudState;
 use crate::nvram;
-use crate::stack_buf::StackBuf;
 use crate::voronoi_water::VoronoiWater;
-
-#[cfg(target_arch = "aarch64")]
-const TARGET_ARCH: &str = "aarch64";
-#[cfg(target_arch = "x86_64")]
-const TARGET_ARCH: &str = "x86_64";
-#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
-const TARGET_ARCH: &str = "unknown";
 
 /// Top-level application state coordinating UEFI devices, simulation stepping, and HUD rendering.
 pub(crate) struct App {
@@ -233,19 +223,30 @@ impl App {
 
     fn render(&mut self) {
         let (width, height) = self.display.resolution();
+        let hud_state = HudState {
+            width,
+            height,
+            fps: self.clock.fps(),
+            target_fps: self.frame_cap.target_fps(),
+            work_tenths_ms: self.clock.work_tenths_ms(),
+            paused: self.paused,
+            speed: self.speed,
+            seeds: self.water.seed_count(),
+            palette: self.water.palette(),
+            lights_on: self.water.lights_on(),
+            rave: self.rave,
+        };
+
         let backbuffer = self.display.backbuffer_mut();
         self.water.render(backbuffer, self.tick);
 
         if self.show_hud {
-            self.render_hud();
+            hud::render(backbuffer, &hud_state);
         }
         if self.show_help {
-            let backbuffer = self.display.backbuffer_mut();
             hud::draw_help_overlay(backbuffer, width, height);
         }
-
         if self.pointer.visible {
-            let backbuffer = self.display.backbuffer_mut();
             hud::draw_cursor(
                 backbuffer,
                 width,
@@ -258,60 +259,5 @@ impl App {
         }
 
         self.display.present();
-    }
-
-    fn render_hud(&mut self) {
-        let (width, height) = self.display.resolution();
-        let uefi_revision = system::uefi_revision();
-        let firmware_vendor = system::firmware_vendor();
-        let palette = self.water.palette();
-        let seeds = self.water.seed_count();
-        let state = if self.paused { "PAUSED" } else { "ACTIVE" };
-        let lights = if self.rave {
-            "LIGHT:RAVE"
-        } else if self.water.lights_on() {
-            "LIGHTS:ON "
-        } else {
-            "LIGHTS:OFF"
-        };
-        let fps = self.clock.fps();
-        let work = self.clock.work_tenths_ms();
-        let cap = self.frame_cap.target_fps();
-        let backbuffer = self.display.backbuffer_mut();
-
-        let mut top = StackBuf::<96>::new();
-        match cap {
-            Some(target) => {
-                let _ = write!(top, "{:>3}/{:<3}FPS", fps, target);
-            }
-            None => {
-                let _ = write!(top, "{:>3}/MAXFPS", fps);
-            }
-        }
-        let _ = write!(
-            top,
-            " ({:>2}.{}MS) | {} | SPD:{} | SEEDS:{:>2} | {}",
-            work / 10,
-            work % 10,
-            state,
-            self.speed,
-            seeds,
-            lights,
-        );
-        hud::draw_top_banner(backbuffer, width, height, top.as_str());
-        hud::draw_palette_swatches(backbuffer, width, height, palette, self.rave);
-
-        let mut bottom = StackBuf::<112>::new();
-        let _ = write!(
-            bottom,
-            "{} | UEFI {}.{} ({}) | {}x{}",
-            TARGET_ARCH,
-            uefi_revision.major(),
-            uefi_revision.minor(),
-            firmware_vendor,
-            width,
-            height,
-        );
-        hud::draw_bottom_banner(backbuffer, width, height, bottom.as_str());
     }
 }

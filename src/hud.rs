@@ -5,6 +5,8 @@ mod glyph;
 mod help;
 mod swatch;
 
+use core::fmt::Write;
+
 pub(crate) use cursor::draw_cursor;
 use glyph::GLYPH_H;
 use glyph::GLYPH_W;
@@ -12,10 +14,35 @@ pub(crate) use help::draw_help_overlay;
 pub(crate) use swatch::draw_palette_swatches;
 pub(crate) use swatch::hit_test_swatch;
 use uefi::proto::console::gop::BltPixel;
+use uefi::system;
 
 use crate::app::action::Action;
+use crate::stack_buf::StackBuf;
+use crate::voronoi_water::Palette;
 
 const TOP_RIGHT_TEXT: &str = "[?]";
+
+#[cfg(target_arch = "aarch64")]
+const TARGET_ARCH: &str = "aarch64";
+#[cfg(target_arch = "x86_64")]
+const TARGET_ARCH: &str = "x86_64";
+#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+const TARGET_ARCH: &str = "unknown";
+
+/// Frame telemetry and simulation snapshot rendered by the HUD overlay.
+pub(crate) struct HudState {
+    pub(crate) width: usize,
+    pub(crate) height: usize,
+    pub(crate) fps: u32,
+    pub(crate) target_fps: Option<u64>,
+    pub(crate) work_tenths_ms: u32,
+    pub(crate) paused: bool,
+    pub(crate) speed: i32,
+    pub(crate) seeds: usize,
+    pub(crate) palette: Palette,
+    pub(crate) lights_on: bool,
+    pub(crate) rave: bool,
+}
 
 pub(super) fn ui_scale(width: usize) -> usize {
     (width / 640).clamp(2, 4)
@@ -104,9 +131,38 @@ pub(super) fn draw_pill(buffer: &mut [BltPixel], width: usize, height: usize, le
     }
 }
 
-/// Render the top-left status banner and top-right `[?]` help button.
-pub(crate) fn draw_top_banner(buffer: &mut [BltPixel], width: usize, height: usize, text: &str) {
-    draw_pill(buffer, width, height, 0, 0, text, false);
+/// Render the top status pills, bottom firmware telemetry banner, and palette swatches.
+pub(crate) fn render(buffer: &mut [BltPixel], state: &HudState) {
+    let (width, height) = (state.width, state.height);
+    let status = if state.paused { "PAUSED" } else { "ACTIVE" };
+    let lights = if state.rave {
+        "LIGHT:RAVE"
+    } else if state.lights_on {
+        "LIGHTS:ON "
+    } else {
+        "LIGHTS:OFF"
+    };
+
+    let mut top = StackBuf::<96>::new();
+    match state.target_fps {
+        Some(target) => {
+            let _ = write!(top, "{:>3}/{:<3}FPS", state.fps, target);
+        }
+        None => {
+            let _ = write!(top, "{:>3}/MAXFPS", state.fps);
+        }
+    }
+    let _ = write!(
+        top,
+        " ({:>2}.{}MS) | {} | SPD:{} | SEEDS:{:>2} | {}",
+        state.work_tenths_ms / 10,
+        state.work_tenths_ms % 10,
+        status,
+        state.speed,
+        state.seeds,
+        lights,
+    );
+    draw_pill(buffer, width, height, 0, 0, top.as_str(), false);
 
     let scale = ui_scale(width);
     let pad = 7 * scale;
@@ -114,13 +170,24 @@ pub(crate) fn draw_top_banner(buffer: &mut [BltPixel], width: usize, height: usi
     if width >= right_w {
         draw_pill(buffer, width, height, width - right_w, 0, TOP_RIGHT_TEXT, false);
     }
-}
 
-/// Render a high-contrast telemetry banner docked to the bottom-left edge of the framebuffer.
-pub(crate) fn draw_bottom_banner(buffer: &mut [BltPixel], width: usize, height: usize, text: &str) {
-    let scale = ui_scale(width);
+    draw_palette_swatches(buffer, width, height, state.palette, state.rave);
+
+    let uefi_revision = system::uefi_revision();
+    let firmware_vendor = system::firmware_vendor();
+    let mut bottom = StackBuf::<112>::new();
+    let _ = write!(
+        bottom,
+        "{} | UEFI {}.{} ({}) | {}x{}",
+        TARGET_ARCH,
+        uefi_revision.major(),
+        uefi_revision.minor(),
+        firmware_vendor,
+        width,
+        height,
+    );
     let box_h = GLYPH_H * scale + 14 * scale;
-    draw_pill(buffer, width, height, 0, height.saturating_sub(box_h), text, true);
+    draw_pill(buffer, width, height, 0, height.saturating_sub(box_h), bottom.as_str(), true);
 }
 
 /// Hit-test fixed-column interactive badges on the top-left and top-right HUD pills (`right_click` toggles rave on lights).
