@@ -2,9 +2,11 @@
 
 pub(crate) mod action;
 mod lights;
+pub(crate) mod tool;
 
 use action::Action;
 use lights::LightSwitch;
+use tool::PointerTool;
 
 use crate::device::clock::FrameCap;
 use crate::device::clock::FrameClock;
@@ -26,12 +28,12 @@ pub(crate) struct App {
     pointer: PointerState,
     water: VoronoiWater,
     lights: LightSwitch,
+    tool: PointerTool,
     tick: i32,
     speed: i32,
     paused: bool,
     show_hud: bool,
     show_help: bool,
-    drop_mode: bool,
     invert_scroll: bool,
     should_quit: bool,
 }
@@ -50,12 +52,12 @@ impl App {
             pointer: PointerState::default(),
             water: VoronoiWater::new(width, height),
             lights: LightSwitch::default(),
+            tool: PointerTool::default(),
             tick: 0,
             speed: 1,
             paused: false,
             show_hud: true,
             show_help: false,
-            drop_mode: false,
             invert_scroll: nvram::load_invert_scroll(),
             should_quit: false,
         }
@@ -124,8 +126,8 @@ impl App {
             Action::ToggleHud => self.show_hud = !self.show_hud,
             Action::ToggleHelp => self.show_help = !self.show_help,
             Action::TogglePointerMode => {
-                self.drop_mode = !self.drop_mode;
-                if self.drop_mode && self.water.is_grabbing() {
+                self.tool = self.tool.next();
+                if self.tool != PointerTool::Grab && self.water.is_grabbing() {
                     self.water.release_grabbed(0, 0);
                 }
             }
@@ -195,17 +197,22 @@ impl App {
                 && let Some(action) = hud::hit_test_top_banner(width, height, self.pointer.px, self.pointer.py, false)
             {
                 self.apply(action);
-            } else if self.drop_mode {
-                self.water.spawn_seed(self.pointer.vx, self.pointer.vy);
-                self.water.spawn_ripple(self.pointer.vx, self.pointer.vy, 70);
             } else {
-                self.water.grab_nearest_seed(self.pointer.vx, self.pointer.vy);
+                match self.tool {
+                    PointerTool::Grab => self.water.grab_nearest_seed(self.pointer.vx, self.pointer.vy),
+                    PointerTool::Drop => {
+                        self.water.spawn_seed(self.pointer.vx, self.pointer.vy);
+                        self.water.spawn_ripple(self.pointer.vx, self.pointer.vy, 70);
+                    }
+                    PointerTool::Boat => self.water.spawn_ripple(self.pointer.vx, self.pointer.vy, 95),
+                }
             }
         } else if self.pointer.left_down && self.water.is_grabbing() {
             self.water.drag_grabbed(self.pointer.vx, self.pointer.vy);
         } else if !self.pointer.left_down && self.water.is_grabbing() {
             self.water.release_grabbed(self.pointer.dvx, self.pointer.dvy);
         }
+
         if self.pointer.right_clicked {
             if self.show_hud
                 && let Some(action) = hud::hit_test_top_banner(width, height, self.pointer.px, self.pointer.py, true)
@@ -215,6 +222,10 @@ impl App {
                 self.water.shockwave(self.pointer.vx, self.pointer.vy);
                 self.water.spawn_ripple(self.pointer.vx, self.pointer.vy, 120);
             }
+        }
+
+        if self.tool == PointerTool::Boat && (self.pointer.dvx != 0 || self.pointer.dvy != 0) && (self.tick & 3) == 0 {
+            self.water.spawn_ripple(self.pointer.vx, self.pointer.vy, 36);
         }
         self.water.hover_wake(self.pointer.vx, self.pointer.vy);
         true
@@ -234,7 +245,7 @@ impl App {
             palette: self.water.palette(),
             lights_on: self.water.lights_on(),
             rave: self.lights.is_rave(),
-            drop_mode: self.drop_mode,
+            tool: self.tool,
         };
 
         let backbuffer = self.display.backbuffer_mut();

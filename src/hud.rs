@@ -17,6 +17,7 @@ use uefi::proto::console::gop::BltPixel;
 use uefi::system;
 
 use crate::app::action::Action;
+use crate::app::tool::PointerTool;
 use crate::stack_buf::StackBuf;
 use crate::voronoi_water::Palette;
 
@@ -42,7 +43,7 @@ pub(crate) struct HudState {
     pub(crate) palette: Palette,
     pub(crate) lights_on: bool,
     pub(crate) rave: bool,
-    pub(crate) drop_mode: bool,
+    pub(crate) tool: PointerTool,
 }
 
 pub(super) fn ui_scale(width: usize) -> usize {
@@ -143,7 +144,6 @@ pub(crate) fn render(buffer: &mut [BltPixel], state: &HudState) {
     } else {
         "LIGHTS:OFF"
     };
-    let pointer_mode = if state.drop_mode { "LMB:DROP" } else { "LMB:GRAB" };
 
     let mut top = StackBuf::<96>::new();
     match state.target_fps {
@@ -163,7 +163,7 @@ pub(crate) fn render(buffer: &mut [BltPixel], state: &HudState) {
         state.speed,
         state.seeds,
         lights,
-        pointer_mode,
+        state.tool.badge(),
     );
     draw_pill(buffer, width, height, 0, 0, top.as_str(), false);
 
