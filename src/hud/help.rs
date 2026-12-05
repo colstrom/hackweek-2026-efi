@@ -12,14 +12,14 @@ const HELP_LINES: [&str; 14] = [
     "[SPACE]    PAUSE / RESUME",
     "[P / 1-4]  CYCLE / SELECT PALETTE",
     "[L]        LIGHT SWITCH (SHIFT:RAVE)",
-    "[G]        TOGGLE LMB GRAB / DROP",
+    "[G]        TOOL: GRAB / DROP / BOAT",
     "[, / .]    ADJUST SEED COUNT",
     "[- / +]    ADJUST WAVE SPEED",
     "[[ / ]]    CYCLE GOP RESOLUTION",
     "[F]        CYCLE FPS CAP",
     "[I]        INVERT SCROLL WHEEL",
     "[R / MMB]  RESET SIMULATION",
-    "[LMB/RMB]  GRAB/DROP & SHOCKWAVE",
+    "[LMB/RMB]  TOOL ACTION & SHOCKWAVE",
     "[? / H]    TOGGLE HELP / HIDE HUD",
 ];
 
