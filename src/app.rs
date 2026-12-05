@@ -187,10 +187,15 @@ impl App {
                 && let Some(action) = hud::hit_test_top_banner(width, height, self.pointer.px, self.pointer.py, false)
             {
                 self.apply(action);
-            } else {
+            } else if !self.water.try_grab_seed(self.pointer.vx, self.pointer.vy) {
                 self.water.spawn_seed(self.pointer.vx, self.pointer.vy);
                 self.water.spawn_ripple(self.pointer.vx, self.pointer.vy, 70);
             }
+        } else if self.pointer.left_down && self.water.is_grabbing() {
+            self.water.drag_grabbed(self.pointer.vx, self.pointer.vy);
+        } else if !self.pointer.left_down && self.water.is_grabbing() {
+            self.water.release_grabbed(self.pointer.dvx, self.pointer.dvy);
+            self.water.spawn_ripple(self.pointer.vx, self.pointer.vy, 60);
         }
         if self.pointer.right_clicked {
             if self.show_hud

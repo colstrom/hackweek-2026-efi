@@ -17,6 +17,7 @@ const VIRTUAL_W: i32 = VIRTUAL_WIDTH as i32;
 const DEFAULT_SEEDS: usize = 24;
 const MIN_SEEDS: usize = 4;
 const MAX_SEEDS: usize = 64;
+const GRAB_RADIUS: i32 = 36;
 
 fn fill_block(target: &mut [BltPixel], width: usize, height: usize, x: usize, y: usize, step: usize, pixel: BltPixel) {
     let max_dy = step.min(height - y);
@@ -37,6 +38,7 @@ pub(crate) struct VoronoiWater {
     lights_on: bool,
     rng: u32,
     seeds: Vec<Seed>,
+    grabbed: Option<usize>,
     ripples: RipplePool,
 }
 
@@ -58,6 +60,7 @@ impl VoronoiWater {
             lights_on: true,
             rng,
             seeds,
+            grabbed: None,
             ripples: RipplePool::default(),
         }
     }
@@ -69,6 +72,7 @@ impl VoronoiWater {
 
     /// Adjust the active seed count by `delta`, clamped to `MIN_SEEDS..=MAX_SEEDS`.
     pub(crate) fn adjust_seed_count(&mut self, delta: isize) -> usize {
+        self.grabbed = None;
         let target = (self.seeds.len() as isize + delta).clamp(MIN_SEEDS as isize, MAX_SEEDS as isize) as usize;
         if target < self.seeds.len() {
             self.seeds.truncate(target);
@@ -89,8 +93,52 @@ impl VoronoiWater {
         let y = (vy + jy).clamp(1, self.virtual_height.max(2) - 1);
         if self.seeds.len() >= MAX_SEEDS {
             self.seeds.remove(0);
+            self.grabbed = None;
         }
         self.seeds.push(Seed::at(x, y, &mut self.rng));
+    }
+
+    /// Return `true` if a seed is currently grabbed by the pointer.
+    pub(crate) fn is_grabbing(&self) -> bool {
+        self.grabbed.is_some()
+    }
+
+    /// Lock onto the nearest seed within `GRAB_RADIUS` of `(vx, vy)`, returning `true` if one was grabbed.
+    pub(crate) fn try_grab_seed(&mut self, vx: i32, vy: i32) -> bool {
+        let best = self
+            .seeds
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, s)| {
+                let d2 = s.dist_sq_to(vx, vy);
+                (d2 <= GRAB_RADIUS * GRAB_RADIUS).then_some((idx, d2))
+            })
+            .min_by_key(|&(_, d2)| d2)
+            .map(|(idx, _)| idx);
+
+        self.grabbed = best;
+        if let Some(idx) = best {
+            self.seeds[idx].drag_to(vx, vy, self.virtual_height);
+        }
+        best.is_some()
+    }
+
+    /// Move the currently grabbed seed to `(vx, vy)`.
+    pub(crate) fn drag_grabbed(&mut self, vx: i32, vy: i32) {
+        if let Some(idx) = self.grabbed
+            && let Some(seed) = self.seeds.get_mut(idx)
+        {
+            seed.drag_to(vx, vy, self.virtual_height);
+        }
+    }
+
+    /// Release the currently grabbed seed and fling it with velocity `(dvx, dvy)`.
+    pub(crate) fn release_grabbed(&mut self, dvx: i32, dvy: i32) {
+        if let Some(idx) = self.grabbed.take()
+            && let Some(seed) = self.seeds.get_mut(idx)
+        {
+            seed.fling(dvx, dvy);
+        }
     }
 
     /// Spawn an expanding circular ripple wavefront at `(vx, vy)`.
@@ -109,6 +157,9 @@ impl VoronoiWater {
 
     /// Gently part nearby water cells around a moving cursor at `(vx, vy)`.
     pub(crate) fn hover_wake(&mut self, vx: i32, vy: i32) {
+        if self.grabbed.is_some() {
+            return;
+        }
         for s in self.seeds.iter_mut() {
             s.nudge_from(vx, vy, 64, self.virtual_height);
         }
@@ -117,6 +168,7 @@ impl VoronoiWater {
     /// Reset the simulation back to `DEFAULT_SEEDS` with freshly generated positions and velocities.
     pub(crate) fn reset(&mut self) {
         self.lights_on = true;
+        self.grabbed = None;
         self.ripples.clear();
         self.seeds.clear();
         while self.seeds.len() < DEFAULT_SEEDS {
@@ -166,8 +218,10 @@ impl VoronoiWater {
 
     /// Advance all Voronoi seeds and active ripples by one simulation tick.
     pub(crate) fn step(&mut self) {
-        for s in self.seeds.iter_mut() {
-            s.advance(self.virtual_height);
+        for (idx, s) in self.seeds.iter_mut().enumerate() {
+            if self.grabbed != Some(idx) {
+                s.advance(self.virtual_height);
+            }
         }
         self.ripples.step();
     }
@@ -175,8 +229,8 @@ impl VoronoiWater {
     /// Advance and damp active shockwave impulses and expanding ripples while paused.
     pub(crate) fn step_impulses(&mut self) -> bool {
         let mut active = self.ripples.step();
-        for s in self.seeds.iter_mut() {
-            if s.is_boosted() {
+        for (idx, s) in self.seeds.iter_mut().enumerate() {
+            if self.grabbed != Some(idx) && s.is_boosted() {
                 s.advance(self.virtual_height);
                 active = true;
             }

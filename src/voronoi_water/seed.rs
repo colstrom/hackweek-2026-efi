@@ -35,6 +35,31 @@ impl Seed {
         Self { x, y, vx, vy }
     }
 
+    /// Return squared distance in virtual coordinates from this seed to `(px, py)`.
+    pub(super) fn dist_sq_to(&self, px: i32, py: i32) -> i32 {
+        let dx = self.x - px;
+        let dy = self.y - py;
+        dx * dx + dy * dy
+    }
+
+    /// Pin this seed directly to `(x, y)` while grabbed by the pointer.
+    pub(super) fn drag_to(&mut self, x: i32, y: i32, virtual_height: i32) {
+        self.x = x.clamp(1, VIRTUAL_W - 1);
+        self.y = y.clamp(1, virtual_height.max(2) - 1);
+        self.vx = 0;
+        self.vy = 0;
+    }
+
+    /// Impart release velocity `(dvx, dvy)` when flung, ensuring non-zero drift if released still.
+    pub(super) fn fling(&mut self, dvx: i32, dvy: i32) {
+        self.vx = (dvx >> 1).clamp(-10, 10);
+        self.vy = (dvy >> 1).clamp(-10, 10);
+        if self.vx == 0 && self.vy == 0 {
+            self.vx = 1;
+            self.vy = -1;
+        }
+    }
+
     /// Return `true` if this seed currently has shockwave velocity above normal drift speed.
     pub(super) fn is_boosted(&self) -> bool {
         self.vx.abs() > 2 || self.vy.abs() > 2
