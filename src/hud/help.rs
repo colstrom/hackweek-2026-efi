@@ -6,19 +6,20 @@ use super::glyph;
 use super::glyph::GLYPH_H;
 use super::glyph::GLYPH_W;
 
-const HELP_LINES: [&str; 13] = [
+const HELP_LINES: [&str; 14] = [
     "CONTROLS & SHORTCUTS",
     "--------------------",
     "[SPACE]    PAUSE / RESUME",
     "[P / 1-4]  CYCLE / SELECT PALETTE",
-    "[L]        TOGGLE LIGHT SWITCH",
+    "[L]        LIGHT SWITCH (SHIFT:RAVE)",
+    "[G]        TOGGLE LMB GRAB / DROP",
     "[, / .]    ADJUST SEED COUNT",
     "[- / +]    ADJUST WAVE SPEED",
     "[[ / ]]    CYCLE GOP RESOLUTION",
     "[F]        CYCLE FPS CAP",
     "[I]        INVERT SCROLL WHEEL",
     "[R / MMB]  RESET SIMULATION",
-    "[LMB/RMB]  SPAWN SEED / SHOCKWAVE",
+    "[LMB/RMB]  GRAB/DROP & SHOCKWAVE",
     "[? / H]    TOGGLE HELP / HIDE HUD",
 ];
 

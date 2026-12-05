@@ -31,6 +31,7 @@ pub(crate) struct App {
     paused: bool,
     show_hud: bool,
     show_help: bool,
+    drop_mode: bool,
     invert_scroll: bool,
     should_quit: bool,
 }
@@ -54,6 +55,7 @@ impl App {
             paused: false,
             show_hud: true,
             show_help: false,
+            drop_mode: false,
             invert_scroll: nvram::load_invert_scroll(),
             should_quit: false,
         }
@@ -121,6 +123,12 @@ impl App {
             Action::TogglePause => self.paused = !self.paused,
             Action::ToggleHud => self.show_hud = !self.show_hud,
             Action::ToggleHelp => self.show_help = !self.show_help,
+            Action::TogglePointerMode => {
+                self.drop_mode = !self.drop_mode;
+                if self.drop_mode && self.water.is_grabbing() {
+                    self.water.release_grabbed(0, 0);
+                }
+            }
             Action::ToggleLights => {
                 self.lights.toggle();
                 if !self.lights.is_rave() {
@@ -187,6 +195,9 @@ impl App {
                 && let Some(action) = hud::hit_test_top_banner(width, height, self.pointer.px, self.pointer.py, false)
             {
                 self.apply(action);
+            } else if self.drop_mode {
+                self.water.spawn_seed(self.pointer.vx, self.pointer.vy);
+                self.water.spawn_ripple(self.pointer.vx, self.pointer.vy, 70);
             } else {
                 self.water.grab_nearest_seed(self.pointer.vx, self.pointer.vy);
             }
@@ -223,6 +234,7 @@ impl App {
             palette: self.water.palette(),
             lights_on: self.water.lights_on(),
             rave: self.lights.is_rave(),
+            drop_mode: self.drop_mode,
         };
 
         let backbuffer = self.display.backbuffer_mut();

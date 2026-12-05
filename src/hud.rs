@@ -42,6 +42,7 @@ pub(crate) struct HudState {
     pub(crate) palette: Palette,
     pub(crate) lights_on: bool,
     pub(crate) rave: bool,
+    pub(crate) drop_mode: bool,
 }
 
 pub(super) fn ui_scale(width: usize) -> usize {
@@ -142,6 +143,7 @@ pub(crate) fn render(buffer: &mut [BltPixel], state: &HudState) {
     } else {
         "LIGHTS:OFF"
     };
+    let pointer_mode = if state.drop_mode { "LMB:DROP" } else { "LMB:GRAB" };
 
     let mut top = StackBuf::<96>::new();
     match state.target_fps {
@@ -154,13 +156,14 @@ pub(crate) fn render(buffer: &mut [BltPixel], state: &HudState) {
     }
     let _ = write!(
         top,
-        " ({:>2}.{}MS) | {} | SPD:{} | SEEDS:{:>2} | {}",
+        " ({:>2}.{}MS) | {} | SPD:{} | SEEDS:{:>2} | {} | {}",
         state.work_tenths_ms / 10,
         state.work_tenths_ms % 10,
         status,
         state.speed,
         state.seeds,
         lights,
+        pointer_mode,
     );
     draw_pill(buffer, width, height, 0, 0, top.as_str(), false);
 
@@ -215,6 +218,7 @@ pub(crate) fn hit_test_top_banner(width: usize, height: usize, px: usize, py: us
         0..=9 if !right_click => Some(Action::CycleFrameCap),
         22..=27 if !right_click => Some(Action::TogglePause),
         50..=59 => Some(if right_click { Action::ToggleRave } else { Action::ToggleLights }),
+        63..=70 if !right_click => Some(Action::TogglePointerMode),
         _ => None,
     }
 }

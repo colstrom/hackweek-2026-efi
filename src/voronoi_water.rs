@@ -83,6 +83,20 @@ impl VoronoiWater {
         self.seeds.len()
     }
 
+    /// Spawn a new seed near virtual coordinates `(vx, vy)` with subtle jitter to prevent stacking.
+    pub(crate) fn spawn_seed(&mut self, vx: i32, vy: i32) {
+        self.rng = self.rng.wrapping_mul(1664525).wrapping_add(1013904223);
+        let jx = ((self.rng >> 8) % 9) as i32 - 4;
+        let jy = ((self.rng >> 16) % 9) as i32 - 4;
+        let x = (vx + jx).clamp(1, VIRTUAL_W - 1);
+        let y = (vy + jy).clamp(1, self.virtual_height.max(2) - 1);
+        if self.seeds.len() >= MAX_SEEDS {
+            self.seeds.remove(0);
+            self.grabbed = None;
+        }
+        self.seeds.push(Seed::at(x, y, &mut self.rng));
+    }
+
     /// Return `true` if a seed is currently grabbed by the pointer.
     pub(crate) fn is_grabbing(&self) -> bool {
         self.grabbed.is_some()
