@@ -20,13 +20,15 @@ QEMU_COMMON_DEVICES := "\
 "
 
 check:
-    cargo check
+    cargo check --lib
+    cargo check --bin "{{ PACKAGE_NAME }}" --target aarch64-unknown-uefi
+    cargo check --bin "{{ PACKAGE_NAME }}" --target x86_64-unknown-uefi
 
 format:
     cargo +nightly fmt
 
 test:
-    cargo nextest run
+    cargo nextest run --lib --tests
 
 build target="aarch64-unknown-uefi":
     cargo build --release --target "{{ target }}"

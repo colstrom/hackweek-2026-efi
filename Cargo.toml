@@ -6,6 +6,10 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[[bin]]
+name = "hackweek-2026-efi"
+test = false
+
 [dependencies]
 log = "0.4.35"
 uefi = { version = "0.41.0", features = ["alloc", "global_allocator", "logger", "qemu"] }
