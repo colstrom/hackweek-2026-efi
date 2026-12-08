@@ -5,6 +5,7 @@
 #![no_main]
 
 extern crate alloc;
+mod pointer_dispatch;
 mod uefi;
 
 use ::uefi::prelude::*;
@@ -160,55 +161,21 @@ impl App {
         let screen = self.display.size();
         self.pointer.apply(event, screen);
 
-        let (vpos, vdelta) = self.pointer.project(&self.viewport);
-        if self.pointer.wheel_delta() != 0 {
-            let sign = if self.invert_scroll { -2 } else { 2 };
-            self.water.adjust_seed_count(self.pointer.wheel_delta() as isize * sign);
+        let mut queued = None;
+        pointer_dispatch::dispatch_pointer(
+            &self.pointer,
+            screen,
+            &self.viewport,
+            self.show_hud,
+            self.invert_scroll,
+            self.tool,
+            self.step_count,
+            &mut self.water,
+            |act| queued = Some(act),
+        );
+        if let Some(act) = queued {
+            self.apply(act);
         }
-        if self.pointer.middle_clicked() {
-            self.apply(Action::Reset);
-        }
-        if self.pointer.left_clicked() {
-            let pos = self.pointer.pos();
-            if self.show_hud
-                && let Some(p) = hud::hit_test_swatch(screen, pos)
-            {
-                self.apply(Action::SetPalette(p));
-            } else if self.show_hud
-                && let Some(act) = hud::hit_test_top_banner(screen, pos, false)
-            {
-                self.apply(act);
-            } else {
-                match self.tool {
-                    PointerTool::Grab => self.water.grab_nearest_seed(vpos),
-                    PointerTool::Drop => {
-                        self.water.spawn_seed(vpos);
-                        self.water.spawn_ripple(vpos, 70);
-                    }
-                    PointerTool::Boat => self.water.spawn_ripple(vpos, 95),
-                }
-            }
-        } else if self.pointer.left_down() && self.water.is_grabbing() {
-            self.water.drag_grabbed(vpos);
-        } else if !self.pointer.left_down() && self.water.is_grabbing() {
-            self.water.release_grabbed(vdelta);
-        }
-
-        if self.pointer.right_clicked() {
-            let pos = self.pointer.pos();
-            if self.show_hud
-                && let Some(act) = hud::hit_test_top_banner(screen, pos, true)
-            {
-                self.apply(act);
-            } else {
-                self.water.shockwave(vpos);
-                self.water.spawn_ripple(vpos, 120);
-            }
-        }
-        if self.tool == PointerTool::Boat && (vdelta.dx != 0 || vdelta.dy != 0) && (self.step_count & 3) == 0 {
-            self.water.spawn_ripple(vpos, 36);
-        }
-        self.water.hover_wake(vpos);
         true
     }
 
