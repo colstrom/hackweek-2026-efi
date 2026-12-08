@@ -5,3 +5,5 @@
 
 pub mod geom;
 pub mod gfx;
+pub mod input;
+pub mod water;
