@@ -1,23 +1,27 @@
 // src/hud/swatch.rs
 
-use uefi::proto::console::gop::BltPixel;
+use strum::VariantArray;
 
 use super::glyph::GLYPH_H;
 use super::glyph::GLYPH_W;
-use crate::voronoi_water::Palette;
+use crate::geom::Rect;
+use crate::geom::ScreenPos;
+use crate::geom::ScreenSize;
+use crate::gfx::Canvas;
+use crate::gfx::Pixel;
+use crate::gfx::ui_scale;
+use crate::water::Palette;
 
-const PALETTES: [Palette; 4] = [Palette::Ocean, Palette::Lava, Palette::Emerald, Palette::Monochrome];
-
-fn swatch_color(palette: Palette) -> BltPixel {
+const fn swatch_color(palette: Palette) -> Pixel {
     match palette {
-        Palette::Ocean => BltPixel::new(25, 145, 235),
-        Palette::Lava => BltPixel::new(235, 75, 25),
-        Palette::Emerald => BltPixel::new(25, 195, 115),
-        Palette::Monochrome => BltPixel::new(190, 195, 205),
+        Palette::Ocean => Pixel::rgb(25, 145, 235),
+        Palette::Lava => Pixel::rgb(235, 75, 25),
+        Palette::Emerald => Pixel::rgb(25, 195, 115),
+        Palette::Monochrome => Pixel::rgb(190, 195, 205),
     }
 }
 
-fn palette_label(palette: Palette) -> &'static str {
+const fn palette_label(palette: Palette) -> &'static str {
     match palette {
         Palette::Ocean => "OCEAN",
         Palette::Lava => "LAVA",
@@ -33,80 +37,70 @@ struct SwatchLayout {
     gap: usize,
 }
 
-fn compute_layout(width: usize, height: usize) -> Option<SwatchLayout> {
-    if width == 0 || height == 0 {
-        return None;
+impl SwatchLayout {
+    fn compute(screen: ScreenSize) -> Option<Self> {
+        if screen.is_empty() {
+            return None;
+        }
+        let scale = ui_scale(screen.width);
+        let pad = 7 * scale;
+        let size = GLYPH_H * scale + pad * 2;
+        let gap = 3 * scale;
+        let count = Palette::VARIANTS.len();
+        let total_w = count * size + (count - 1) * gap;
+
+        if screen.width < total_w + pad || screen.height < size {
+            return None;
+        }
+
+        Some(Self {
+            start_x: screen.width - total_w,
+            top_y: screen.height - size,
+            size,
+            gap,
+        })
     }
-    let scale = super::ui_scale(width);
-    let pad = 7 * scale;
-    let size = GLYPH_H * scale + pad * 2;
-    let gap = 3 * scale;
-    let total_w = PALETTES.len() * size + (PALETTES.len() - 1) * gap;
 
-    if width < total_w + pad || height < size {
-        return None;
-    }
-
-    Some(SwatchLayout {
-        start_x: width - total_w,
-        top_y: height - size,
-        size,
-        gap,
-    })
-}
-
-fn fill_rect(buffer: &mut [BltPixel], width: usize, height: usize, x0: usize, y0: usize, w: usize, h: usize, color: BltPixel) {
-    let y_end = (y0 + h).min(height);
-    let x_end = (x0 + w).min(width);
-    for y in y0..y_end {
-        let row = y * width;
-        buffer[row + x0..row + x_end].fill(color);
+    const fn rect_for(&self, index: usize) -> Rect {
+        Rect::new(self.start_x + index * (self.size + self.gap), self.top_y, self.size, self.size)
     }
 }
 
 /// Draw the active palette label (or rave Easter egg banner) and clickable swatches in the bottom-right HUD.
-pub(crate) fn draw_palette_swatches(buffer: &mut [BltPixel], width: usize, height: usize, active: Palette, rave: bool) {
-    let Some(layout) = compute_layout(width, height) else {
+pub(crate) fn draw_palette_swatches(canvas: &mut Canvas<'_>, active: Palette, rave: bool) {
+    let Some(layout) = SwatchLayout::compute(canvas.size()) else {
         return;
     };
 
-    let scale = super::ui_scale(width);
+    let scale = canvas.scale();
     let pad = 7 * scale;
     let label = if rave { "THE SYSTEM IS DOWN" } else { palette_label(active) };
     let label_w = label.len() * GLYPH_W * scale + pad * 2;
     if layout.start_x >= label_w {
-        super::draw_pill(buffer, width, height, layout.start_x - label_w, layout.top_y, label, true);
+        super::draw_pill(canvas, layout.start_x - label_w, layout.top_y, label, true);
     }
 
     let border = scale;
-    let dark = BltPixel::new(10, 16, 26);
-    let highlight = BltPixel::new(248, 252, 255);
+    let dark = Pixel::rgb(10, 16, 26);
+    let highlight = Pixel::rgb(248, 252, 255);
 
-    for (i, &palette) in PALETTES.iter().enumerate() {
-        let x0 = layout.start_x + i * (layout.size + layout.gap);
-        let y0 = layout.top_y;
+    for (i, &palette) in Palette::VARIANTS.iter().enumerate() {
+        let outer = layout.rect_for(i);
         let frame = if palette == active { highlight } else { dark };
+        canvas.fill_rect(outer, frame);
 
-        fill_rect(buffer, width, height, x0, y0, layout.size, layout.size, frame);
         if layout.size > border * 2 {
             let inner = layout.size - border * 2;
-            fill_rect(buffer, width, height, x0 + border, y0 + border, inner, inner, swatch_color(palette));
+            canvas.fill_rect(Rect::new(outer.x + border, outer.y + border, inner, inner), swatch_color(palette));
         }
     }
 }
 
-/// Hit-test screen pixel coordinates `(px, py)` against the bottom-right palette swatches.
-pub(crate) fn hit_test_swatch(width: usize, height: usize, px: usize, py: usize) -> Option<Palette> {
-    let layout = compute_layout(width, height)?;
-    if py < layout.top_y || py >= layout.top_y + layout.size {
-        return None;
-    }
-
-    for (i, &palette) in PALETTES.iter().enumerate() {
-        let x0 = layout.start_x + i * (layout.size + layout.gap);
-        if px >= x0 && px < x0 + layout.size {
-            return Some(palette);
-        }
-    }
-    None
+/// Hit-test screen pixel coordinates `pos` against the bottom-right palette swatches.
+pub fn hit_test_swatch(screen: ScreenSize, pos: ScreenPos) -> Option<Palette> {
+    let layout = SwatchLayout::compute(screen)?;
+    Palette::VARIANTS
+        .iter()
+        .enumerate()
+        .find_map(|(i, &palette)| layout.rect_for(i).contains(pos).then_some(palette))
 }

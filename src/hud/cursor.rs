@@ -1,8 +1,10 @@
 // src/hud/cursor.rs
 
-use uefi::proto::console::gop::BltPixel;
-
-use crate::app::tool::PointerTool;
+use crate::geom::Rect;
+use crate::geom::ScreenPos;
+use crate::gfx::Canvas;
+use crate::gfx::Pixel;
+use crate::input::PointerTool;
 
 const CURSOR_W: usize = 16;
 const CURSOR_H: usize = 16;
@@ -87,31 +89,12 @@ const BOAT_ROWS: [(u16, u16); CURSOR_H] = [
     (0x0000, 0x0000),
 ];
 
-fn put_scaled_pixel(backbuffer: &mut [BltPixel], width: usize, height: usize, px: usize, py: usize, cx: usize, cy: usize, color: BltPixel) {
-    let scale = super::ui_scale(width);
-    for sy in 0..scale {
-        let y = py + cy * scale + sy;
-        if y >= height {
-            break;
-        }
-        let start = y * width + px + cx * scale;
-        let end = (start + scale).min(y * width + width);
-        if start < end {
-            backbuffer[start..end].fill(color);
-        }
-    }
+fn put_scaled_pixel(canvas: &mut Canvas<'_>, origin: ScreenPos, cx: usize, cy: usize, color: Pixel) {
+    let scale = canvas.scale();
+    canvas.fill_rect(Rect::new(origin.x + cx * scale, origin.y + cy * scale, scale, scale), color);
 }
 
-fn draw_sprite(
-    backbuffer: &mut [BltPixel],
-    width: usize,
-    height: usize,
-    px: usize,
-    py: usize,
-    rows: &[(u16, u16); CURSOR_H],
-    fill: BltPixel,
-    outline: BltPixel,
-) {
+fn draw_sprite(canvas: &mut Canvas<'_>, origin: ScreenPos, rows: &[(u16, u16); CURSOR_H], fill: Pixel, outline: Pixel) {
     for (cy, &(out_bits, fill_bits)) in rows.iter().enumerate() {
         for cx in 0..CURSOR_W {
             let bit = 1u16 << (CURSOR_W - 1 - cx);
@@ -122,19 +105,20 @@ fn draw_sprite(
             } else {
                 continue;
             };
-            put_scaled_pixel(backbuffer, width, height, px, py, cx, cy, color);
+            put_scaled_pixel(canvas, origin, cx, cy, color);
         }
     }
 }
 
-fn draw_boat(backbuffer: &mut [BltPixel], width: usize, height: usize, px: usize, py: usize, wave_height: i32) {
-    let scale = super::ui_scale(width);
+fn draw_boat(canvas: &mut Canvas<'_>, pos: ScreenPos, wave_height: i32) {
+    let scale = canvas.scale();
     let bob = ((wave_height - 32) / 16) * scale as i32;
-    let draw_y = (py as i32 + bob).clamp(0, height.saturating_sub(1) as i32) as usize;
+    let draw_y = (pos.y as i32 + bob).clamp(0, canvas.height().saturating_sub(1) as i32) as usize;
+    let origin = ScreenPos::new(pos.x, draw_y);
 
-    let sail = BltPixel::new(248, 252, 255);
-    let hull = BltPixel::new(195, 115, 55);
-    let outline = BltPixel::new(10, 16, 26);
+    let sail = Pixel::rgb(248, 252, 255);
+    let hull = Pixel::rgb(195, 115, 55);
+    let outline = Pixel::rgb(10, 16, 26);
 
     for (cy, &(sail_bits, hull_bits)) in BOAT_ROWS.iter().enumerate() {
         let filled = sail_bits | hull_bits;
@@ -150,40 +134,30 @@ fn draw_boat(backbuffer: &mut [BltPixel], width: usize, height: usize, px: usize
             } else {
                 continue;
             };
-            put_scaled_pixel(backbuffer, width, height, px, draw_y, cx, cy, color);
+            put_scaled_pixel(canvas, origin, cx, cy, color);
         }
     }
 }
 
 /// Render a resolution-scaled pointer sprite matching the active `PointerTool` and water wave height.
-pub(crate) fn draw_cursor(
-    backbuffer: &mut [BltPixel],
-    width: usize,
-    height: usize,
-    px: usize,
-    py: usize,
-    tool: PointerTool,
-    wave_height: i32,
-    left_down: bool,
-    right_down: bool,
-) {
-    if width == 0 || height == 0 {
+pub fn draw_cursor(canvas: &mut Canvas<'_>, pos: ScreenPos, tool: PointerTool, wave_height: i32, left_down: bool, right_down: bool) {
+    if canvas.size().is_empty() {
         return;
     }
 
     if tool == PointerTool::Boat {
-        draw_boat(backbuffer, width, height, px, py, wave_height);
+        draw_boat(canvas, pos, wave_height);
         return;
     }
 
     let fill = if left_down {
-        BltPixel::new(110, 245, 255)
+        Pixel::rgb(110, 245, 255)
     } else if right_down {
-        BltPixel::new(255, 200, 75)
+        Pixel::rgb(255, 200, 75)
     } else {
-        BltPixel::new(248, 252, 255)
+        Pixel::rgb(248, 252, 255)
     };
-    let outline = BltPixel::new(10, 16, 26);
+    let outline = Pixel::rgb(10, 16, 26);
 
     let rows = match tool {
         PointerTool::Grab if left_down => &CLOSED_HAND_ROWS,
@@ -191,5 +165,5 @@ pub(crate) fn draw_cursor(
         PointerTool::Drop | PointerTool::Boat => &ARROW_ROWS,
     };
 
-    draw_sprite(backbuffer, width, height, px, py, rows, fill, outline);
+    draw_sprite(canvas, pos, rows, fill, outline);
 }
