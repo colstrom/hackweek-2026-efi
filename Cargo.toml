@@ -14,5 +14,6 @@ test = false
 bytemuck = { version = "1.25.2", features = ["derive", "min_const_generics"] }
 log = "0.4.35"
 strum = { version = "0.28.0", default-features = false, features = ["derive"] }
+thiserror = { version = "2.0.21", default-features = false }
 uefi = { version = "0.41.0", features = ["alloc", "global_allocator", "logger", "qemu"] }
 uefi-raw = "0.17.0"

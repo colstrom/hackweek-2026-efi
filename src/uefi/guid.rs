@@ -1,4 +1,4 @@
-// src/nvram/guid.rs
+// src/uefi/guid.rs
 
 use uefi::Guid;
 

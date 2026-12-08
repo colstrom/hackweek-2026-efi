@@ -1,12 +1,13 @@
-// src/device/tablet.rs
+// src/uefi/tablet.rs
 
-mod pointer_state;
-
+use alloc::boxed::Box;
 use core::ffi::c_void;
+use core::pin::Pin;
 use core::sync::atomic::AtomicU64;
 use core::sync::atomic::Ordering;
 
-pub(crate) use pointer_state::PointerState;
+use hackweek_2026_efi::input::Buttons;
+use hackweek_2026_efi::input::PointerEvent;
 use uefi::Handle;
 use uefi::Status;
 use uefi::boot;
@@ -17,25 +18,10 @@ use uefi::proto::usb::io::UsbIo;
 use uefi_raw::protocol::usb::UsbTransferStatus;
 use uefi_raw::protocol::usb::io::UsbIoProtocol;
 
-/// Packed tablet state:
-/// bits  0..16: x (0..=32767)
-/// bits 16..32: y (0..=32767)
-/// bits 32..40: buttons bitmask (0x01=Left, 0x02=Right, 0x04=Middle)
-/// bits 40..48: wheel (i8 as u8)
-/// bit  63:     updated flag (1 = new packet arrived since last read)
-static TABLET_STATE: AtomicU64 = AtomicU64::new(0);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct TabletReport {
-    pub(crate) x: u16,
-    pub(crate) y: u16,
-    pub(crate) buttons: u8,
-    pub(crate) wheel: i8,
-}
-
 /// Asynchronous xHCI interrupt-IN driver for QEMU's USB HID absolute tablet.
 pub(crate) struct UsbTablet {
     usb: ScopedProtocol<UsbIo>,
+    mailbox: Pin<Box<AtomicU64>>,
     ep_addr: u8,
     max_pkt: usize,
     interval: usize,
@@ -68,25 +54,18 @@ impl UsbTablet {
         }
 
         let ep = usb.endpoint_descriptor(0).ok()?;
-        // Copy fields out of the `#[repr(packed)]` USB device descriptor before taking references in `log::info!`.
         let vid = dev.id_vendor;
         let pid = dev.id_product;
         let ep_addr = ep.endpoint_address;
         let max_pkt = ep.max_packet_size as usize;
         let interval = (ep.interval as usize).max(4);
+        let mailbox = Box::pin(AtomicU64::new(0));
+        let context: *mut c_void = (&*mailbox as *const AtomicU64 as *mut AtomicU64).cast();
 
-        // SAFETY: `UsbIo` is `#[repr(transparent)]` over `UsbIoProtocol`.
+        // SAFETY: `UsbIo` is `#[repr(transparent)]` over `UsbIoProtocol`, and `mailbox` stays pinned until `Drop`.
         let raw_usb: *mut UsbIoProtocol = (&mut *usb as *mut UsbIo).cast();
         let status = unsafe {
-            ((*raw_usb).async_interrupt_transfer)(
-                raw_usb,
-                ep_addr,
-                true.into(),
-                interval,
-                max_pkt,
-                Some(tablet_irq_callback),
-                core::ptr::null_mut(),
-            )
+            ((*raw_usb).async_interrupt_transfer)(raw_usb, ep_addr, true.into(), interval, max_pkt, Some(tablet_irq_callback), context)
         };
 
         if status != Status::SUCCESS {
@@ -104,65 +83,28 @@ impl UsbTablet {
         );
         Some(Self {
             usb,
+            mailbox,
             ep_addr,
             max_pkt,
             interval,
         })
     }
 
-    /// Returns `Some(TabletReport)` if a new HID packet arrived since the last poll.
-    pub(crate) fn poll(&self) -> Option<TabletReport> {
-        let raw = TABLET_STATE.load(Ordering::Acquire);
+    /// Returns `Some(PointerEvent::Absolute)` if a new HID packet arrived since the last poll.
+    pub(crate) fn poll(&self) -> Option<PointerEvent> {
+        let raw = self.mailbox.load(Ordering::Acquire);
         if (raw >> 63) == 0 {
             return None;
         }
         let cleared = raw & !(1u64 << 63);
-        let _ = TABLET_STATE.compare_exchange(raw, cleared, Ordering::AcqRel, Ordering::Acquire);
+        let _ = self.mailbox.compare_exchange(raw, cleared, Ordering::AcqRel, Ordering::Acquire);
 
-        Some(TabletReport {
+        Some(PointerEvent::Absolute {
             x: (raw & 0xFFFF) as u16,
             y: ((raw >> 16) & 0xFFFF) as u16,
-            buttons: ((raw >> 32) & 0xFF) as u8,
+            buttons: Buttons(((raw >> 32) & 0xFF) as u8),
             wheel: ((raw >> 40) & 0xFF) as u8 as i8,
         })
-    }
-
-    /// Drains any new HID report into `state`, returning `true` if the pointer moved, clicked, or scrolled.
-    pub(crate) fn update(&self, state: &mut PointerState, width: usize, height: usize) -> bool {
-        state.left_clicked = false;
-        state.right_clicked = false;
-        state.middle_clicked = false;
-        state.wheel_delta = 0;
-        state.dvx = 0;
-        state.dvy = 0;
-
-        let Some(report) = self.poll() else {
-            return false;
-        };
-
-        let left = (report.buttons & 0x01) != 0;
-        let right = (report.buttons & 0x02) != 0;
-        let middle = (report.buttons & 0x04) != 0;
-
-        state.left_clicked = left && !state.left_down;
-        state.right_clicked = right && !state.right_down;
-        state.middle_clicked = middle && !state.middle_down;
-        state.left_down = left;
-        state.right_down = right;
-        state.middle_down = middle;
-        state.wheel_delta = report.wheel as i32;
-
-        let first_seen = !state.visible;
-        state.visible = true;
-        state.raw_x = report.x;
-        state.raw_y = report.y;
-        state.rescale(width, height);
-        if first_seen {
-            state.dvx = 0;
-            state.dvy = 0;
-        }
-
-        true
     }
 }
 
@@ -188,22 +130,24 @@ impl Drop for UsbTablet {
 unsafe extern "efiapi" fn tablet_irq_callback(
     data: *const c_void,
     data_length: usize,
-    _context: *const c_void,
+    context: *const c_void,
     status: UsbTransferStatus,
 ) -> Status {
-    if status != UsbTransferStatus::SUCCESS || data.is_null() || data_length < 5 {
+    if status != UsbTransferStatus::SUCCESS || data.is_null() || context.is_null() || data_length < 5 {
         return Status::SUCCESS;
     }
 
-    // SAFETY: `XhciDxe` guarantees `data` points to `data_length` valid bytes for the duration of the callback.
+    // SAFETY: `XhciDxe` guarantees valid `data` slice and `context` points to `UsbTablet::mailbox`.
     let bytes = unsafe { core::slice::from_raw_parts(data.cast::<u8>(), data_length) };
+    let mailbox = unsafe { &*context.cast::<AtomicU64>() };
+
     let buttons = bytes[0] as u64;
     let x = u16::from_le_bytes([bytes[1], bytes[2]]) as u64;
     let y = u16::from_le_bytes([bytes[3], bytes[4]]) as u64;
     let wheel = if data_length >= 6 { bytes[5] as u64 } else { 0 };
 
     let packed = x | (y << 16) | (buttons << 32) | (wheel << 40) | (1u64 << 63);
-    TABLET_STATE.store(packed, Ordering::Release);
+    mailbox.store(packed, Ordering::Release);
 
     Status::SUCCESS
 }

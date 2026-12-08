@@ -1,11 +1,12 @@
-// src/device/clock.rs
+// src/uefi/clock.rs
 
 use core::time::Duration;
 
+use strum::VariantArray;
 use uefi::boot;
 
 /// Target frame-rate limiter stepping.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, VariantArray)]
 pub(crate) enum FrameCap {
     Fps30,
     #[default]
@@ -17,18 +18,13 @@ pub(crate) enum FrameCap {
 
 impl FrameCap {
     /// Cycle to the next frame-rate limit preset.
-    pub(crate) fn next(self) -> Self {
-        match self {
-            Self::Fps30 => Self::Fps60,
-            Self::Fps60 => Self::Fps120,
-            Self::Fps120 => Self::Fps240,
-            Self::Fps240 => Self::Uncapped,
-            Self::Uncapped => Self::Fps30,
-        }
+    pub(crate) const fn next(self) -> Self {
+        let next = (self as usize + 1) % Self::VARIANTS.len();
+        Self::VARIANTS[next]
     }
 
     /// Return the target frames per second, or `None` when uncapped.
-    pub(crate) fn target_fps(self) -> Option<u64> {
+    pub(crate) const fn target_fps(self) -> Option<u64> {
         match self {
             Self::Fps30 => Some(30),
             Self::Fps60 => Some(60),
@@ -37,6 +33,14 @@ impl FrameCap {
             Self::Uncapped => None,
         }
     }
+}
+
+/// Smoothed frame-rate and active CPU render time snapshot.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FrameMetrics {
+    pub(crate) fps: u32,
+    pub(crate) target_fps: Option<u64>,
+    pub(crate) work_tenths_ms: u32,
 }
 
 #[allow(unsafe_code)]
@@ -67,7 +71,6 @@ fn counter_freq_hz() -> u64 {
     }
     #[cfg(not(target_arch = "aarch64"))]
     {
-        // Calibrate TSC over a 10ms firmware stall on architectures without an architectural frequency register.
         let t0 = read_counter();
         boot::stall(Duration::from_millis(10));
         let t1 = read_counter();
@@ -108,7 +111,6 @@ impl FrameClock {
 
         if let Some(target_fps) = cap.target_fps() {
             let target_us = 1_000_000 / target_fps;
-            // Leave a 2ms margin so EDK2 timer tick rounding doesn't push past the deadline.
             let budget = target_us.saturating_sub(work + 2_000);
             if budget >= 1_000 {
                 boot::stall(Duration::from_micros(budget));
@@ -126,13 +128,12 @@ impl FrameClock {
         }
     }
 
-    /// Return the smoothed frames per second.
-    pub(crate) fn fps(&self) -> u32 {
-        (1_000_000 / self.total_us.max(1)) as u32
-    }
-
-    /// Smoothed active render/simulation time per frame in tenths of a millisecond (e.g. `18` = `1.8ms`).
-    pub(crate) fn work_tenths_ms(&self) -> u32 {
-        ((self.work_us + 50) / 100) as u32
+    /// Snapshot current smoothed telemetry for HUD display.
+    pub(crate) fn metrics(&self, cap: FrameCap) -> FrameMetrics {
+        FrameMetrics {
+            fps: (1_000_000 / self.total_us.max(1)) as u32,
+            target_fps: cap.target_fps(),
+            work_tenths_ms: ((self.work_us + 50) / 100) as u32,
+        }
     }
 }

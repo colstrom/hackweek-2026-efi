@@ -1,11 +1,10 @@
-// src/device/keyboard.rs
+// src/uefi/keyboard.rs
 
+use hackweek_2026_efi::input::Action;
+use hackweek_2026_efi::water::Palette;
 use uefi::proto::console::text::Key;
 use uefi::proto::console::text::ScanCode;
 use uefi::system;
-
-use crate::app::action::Action;
-use crate::voronoi_water::Palette;
 
 fn map_key(key: Key) -> Option<Action> {
     match key {
