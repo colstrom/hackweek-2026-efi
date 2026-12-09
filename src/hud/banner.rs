@@ -5,7 +5,7 @@ use super::glyph::GLYPH_W;
 use crate::geom::Rect;
 use crate::geom::ScreenPos;
 use crate::geom::ScreenSize;
-use crate::gfx::ui_scale;
+use crate::gfx::UiScale;
 use crate::input::HostCommand;
 use crate::input::InputCommand;
 use crate::input::SimCommand;
@@ -68,10 +68,10 @@ pub(super) struct TopBarLayout {
 impl TopBarLayout {
     #[expect(clippy::indexing_slicing, reason = "const loop bounded by TOP_SEGMENTS.len() and 4 badge entries")]
     pub(super) const fn compute(screen: ScreenSize) -> Self {
-        let scale = ui_scale(screen.width());
-        let pad = 7 * scale;
-        let char_w = GLYPH_W * scale;
-        let box_h = GLYPH_H * scale + pad * 2;
+        let scale = UiScale::from_width(screen.width()).factor();
+        let pad = 7usize.saturating_mul(scale);
+        let char_w = GLYPH_W.saturating_mul(scale);
+        let box_h = GLYPH_H.saturating_mul(scale).saturating_add(pad.saturating_mul(2));
 
         let placeholder = TopBadge {
             rect: Rect::new(0, 0, 0, 0),
@@ -79,30 +79,35 @@ impl TopBarLayout {
             right_cmd: None,
         };
         let mut badges = [placeholder; 4];
-        let mut badge_idx = 0;
-        let mut col = 0;
-        let mut seg_idx = 0;
+        let mut badge_idx: usize = 0;
+        let mut col: usize = 0;
+        let mut seg_idx: usize = 0;
 
         while seg_idx < TOP_SEGMENTS.len() {
             let seg = TOP_SEGMENTS[seg_idx];
             if let Some((left_cmd, right_cmd)) = seg.commands {
                 badges[badge_idx] = TopBadge {
-                    rect: Rect::new(pad + col * char_w, 0, seg.cols * char_w, box_h),
+                    rect: Rect::new(
+                        pad.saturating_add(col.saturating_mul(char_w)),
+                        0,
+                        seg.cols.saturating_mul(char_w),
+                        box_h,
+                    ),
                     left_cmd,
                     right_cmd,
                 };
-                badge_idx += 1;
+                badge_idx = badge_idx.saturating_add(1);
             }
-            col += seg.cols;
-            if seg_idx + 1 < TOP_SEGMENTS.len() && seg_idx != 0 {
-                col += SEP_COLS;
+            col = col.saturating_add(seg.cols);
+            if seg_idx.saturating_add(1) < TOP_SEGMENTS.len() && seg_idx != 0 {
+                col = col.saturating_add(SEP_COLS);
             }
-            seg_idx += 1;
+            seg_idx = seg_idx.saturating_add(1);
         }
 
-        let right_w = TOP_RIGHT_TEXT.len() * char_w + pad * 2;
+        let right_w = TOP_RIGHT_TEXT.len().saturating_mul(char_w).saturating_add(pad.saturating_mul(2));
         let help_rect = if screen.width() >= right_w {
-            Some(Rect::new(screen.width() - right_w, 0, right_w, box_h))
+            Some(Rect::new(screen.width().saturating_sub(right_w), 0, right_w, box_h))
         } else {
             None
         };

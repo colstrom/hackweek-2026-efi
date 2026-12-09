@@ -43,19 +43,24 @@ pub struct HudState<'a> {
 }
 
 pub(super) fn draw_shadow_text(canvas: &mut Canvas<'_>, left_x: usize, top_y: usize, text: &str, max_chars: usize) {
-    let scale = canvas.scale();
-    let char_w = GLYPH_W * scale;
+    let scale = canvas.scale().factor();
+    let char_w = GLYPH_W.saturating_mul(scale);
     let shadow = Pixel::rgb(6, 10, 18);
     let fg = Pixel::rgb(248, 250, 255);
     let shadow_offset = (scale / 2).max(1);
 
     for (idx, byte) in text.bytes().take(max_chars).enumerate() {
-        let base_x = left_x + idx * char_w;
-        if base_x + char_w > canvas.width() {
+        let base_x = left_x.saturating_add(idx.saturating_mul(char_w));
+        if base_x.saturating_add(char_w) > canvas.width() {
             break;
         }
         let bitmap = glyph::bitmap(byte);
-        canvas.draw_glyph(base_x + shadow_offset, top_y + shadow_offset, bitmap, shadow);
+        canvas.draw_glyph(
+            base_x.saturating_add(shadow_offset),
+            top_y.saturating_add(shadow_offset),
+            bitmap,
+            shadow,
+        );
         canvas.draw_glyph(base_x, top_y, bitmap, fg);
     }
 }
@@ -65,21 +70,31 @@ pub(super) fn draw_pill(canvas: &mut Canvas<'_>, left_x: usize, top_y: usize, te
         return;
     }
 
-    let scale = canvas.scale();
-    let pad = 7 * scale;
-    let char_w = GLYPH_W * scale;
-    let char_h = GLYPH_H * scale;
+    let scale = canvas.scale().factor();
+    let pad = 7usize.saturating_mul(scale);
+    let char_w = GLYPH_W.saturating_mul(scale);
+    let char_h = GLYPH_H.saturating_mul(scale);
 
-    let box_w = (text.len() * char_w + pad * 2).min(canvas.width() - left_x);
-    let box_h = (char_h + pad * 2).min(canvas.height() - top_y);
+    let box_w = text
+        .len()
+        .saturating_mul(char_w)
+        .saturating_add(pad.saturating_mul(2))
+        .min(canvas.width().saturating_sub(left_x));
+    let box_h = char_h
+        .saturating_add(pad.saturating_mul(2))
+        .min(canvas.height().saturating_sub(top_y));
 
     canvas.dim_rect(Rect::new(left_x, top_y, box_w, box_h));
     if box_h > 0 {
-        let border_y = if top_border { top_y } else { top_y + box_h - 1 };
+        let border_y = if top_border {
+            top_y
+        } else {
+            top_y.saturating_add(box_h).saturating_sub(1)
+        };
         canvas.fill_rect(Rect::new(left_x, border_y, box_w, 1), Pixel::rgb(110, 145, 185));
     }
 
-    draw_shadow_text(canvas, left_x + pad, top_y + pad, text, text.len());
+    draw_shadow_text(canvas, left_x.saturating_add(pad), top_y.saturating_add(pad), text, text.len());
 }
 
 /// Render the top status pills, bottom telemetry banner, and palette swatches.
@@ -123,8 +138,8 @@ pub fn render(canvas: &mut Canvas<'_>, state: &HudState<'_>) {
     draw_palette_swatches(canvas, state.palette, state.rave);
 
     if !state.platform_banner.is_empty() {
-        let scale = canvas.scale();
-        let box_h = GLYPH_H * scale + 14 * scale;
+        let scale = canvas.scale().factor();
+        let box_h = GLYPH_H.saturating_mul(scale).saturating_add(14usize.saturating_mul(scale));
         draw_pill(canvas, 0, canvas.height().saturating_sub(box_h), state.platform_banner, true);
     }
 }

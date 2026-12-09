@@ -100,14 +100,22 @@ const BOAT_ROWS: [(u16, u16); CURSOR_H] = [
 ];
 
 fn put_scaled_pixel(canvas: &mut Canvas<'_>, origin: ScreenPos, cx: usize, cy: usize, color: Pixel) {
-    let scale = canvas.scale();
-    canvas.fill_rect(Rect::new(origin.x + cx * scale, origin.y + cy * scale, scale, scale), color);
+    let scale = canvas.scale().factor();
+    canvas.fill_rect(
+        Rect::new(
+            origin.x.saturating_add(cx.saturating_mul(scale)),
+            origin.y.saturating_add(cy.saturating_mul(scale)),
+            scale,
+            scale,
+        ),
+        color,
+    );
 }
 
 fn draw_sprite(canvas: &mut Canvas<'_>, origin: ScreenPos, rows: &[(u16, u16); CURSOR_H], fill: Pixel, outline: Pixel) {
     for (cy, &(out_bits, fill_bits)) in rows.iter().enumerate() {
         for cx in 0..CURSOR_W {
-            let bit = 1u16 << (CURSOR_W - 1 - cx);
+            let bit = 1u16 << CURSOR_W.saturating_sub(1).saturating_sub(cx);
             let color = if (out_bits & bit) != 0 {
                 outline
             } else if (fill_bits & bit) != 0 {
@@ -120,13 +128,11 @@ fn draw_sprite(canvas: &mut Canvas<'_>, origin: ScreenPos, rows: &[(u16, u16); C
     }
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "screen coordinates and UI scale fit in i32")]
 fn draw_boat(canvas: &mut Canvas<'_>, pos: ScreenPos, wave_height: i32) {
-    let scale = canvas.scale();
-    let bob = ((wave_height - 32) / 16) * scale as i32;
-    let draw_y = (pos.y as i32 + bob)
-        .clamp(0, canvas.height().saturating_sub(1) as i32)
-        .cast_unsigned() as usize;
+    let scale = canvas.scale().factor() as i32;
+    let bob = (wave_height.saturating_sub(32) / 16).saturating_mul(scale);
+    let max_y = canvas.height().saturating_sub(1) as i32;
+    let draw_y = (pos.y as i32).saturating_add(bob).clamp(0, max_y).cast_unsigned() as usize;
     let origin = ScreenPos::new(pos.x, draw_y);
 
     let sail = Pixel::rgb(248, 252, 255);
@@ -137,7 +143,7 @@ fn draw_boat(canvas: &mut Canvas<'_>, pos: ScreenPos, wave_height: i32) {
         let filled = sail_bits | hull_bits;
         let ring = (filled << 1) | (filled >> 1);
         for cx in 0..CURSOR_W {
-            let bit = 1u16 << (CURSOR_W - 1 - cx);
+            let bit = 1u16 << CURSOR_W.saturating_sub(1).saturating_sub(cx);
             let color = if (sail_bits & bit) != 0 {
                 sail
             } else if (hull_bits & bit) != 0 {

@@ -9,7 +9,7 @@ use crate::geom::ScreenPos;
 use crate::geom::ScreenSize;
 use crate::gfx::Canvas;
 use crate::gfx::Pixel;
-use crate::gfx::ui_scale;
+use crate::gfx::UiScale;
 use crate::water::Palette;
 
 const fn swatch_color(palette: Palette) -> Pixel {
@@ -39,27 +39,35 @@ struct SwatchLayout {
 
 impl SwatchLayout {
     const fn compute(screen: ScreenSize) -> Option<Self> {
-        let scale = ui_scale(screen.width());
-        let pad = 7 * scale;
-        let size = GLYPH_H * scale + pad * 2;
-        let gap = 3 * scale;
+        let scale = UiScale::from_width(screen.width()).factor();
+        let pad = 7usize.saturating_mul(scale);
+        let size = GLYPH_H.saturating_mul(scale).saturating_add(pad.saturating_mul(2));
+        let gap = 3usize.saturating_mul(scale);
         let count = Palette::VARIANTS.len();
-        let total_w = count * size + (count - 1) * gap;
+        let total_w = count
+            .saturating_mul(size)
+            .saturating_add(count.saturating_sub(1).saturating_mul(gap));
 
-        if screen.width() < total_w + pad || screen.height() < size {
+        if screen.width() < total_w.saturating_add(pad) || screen.height() < size {
             return None;
         }
 
         Some(Self {
-            start_x: screen.width() - total_w,
-            top_y: screen.height() - size,
+            start_x: screen.width().saturating_sub(total_w),
+            top_y: screen.height().saturating_sub(size),
             size,
             gap,
         })
     }
 
     const fn rect_for(&self, index: usize) -> Rect {
-        Rect::new(self.start_x + index * (self.size + self.gap), self.top_y, self.size, self.size)
+        let stride = self.size.saturating_add(self.gap);
+        Rect::new(
+            self.start_x.saturating_add(index.saturating_mul(stride)),
+            self.top_y,
+            self.size,
+            self.size,
+        )
     }
 }
 
@@ -69,12 +77,16 @@ pub(crate) fn draw_palette_swatches(canvas: &mut Canvas<'_>, active: Palette, ra
         return;
     };
 
-    let scale = canvas.scale();
-    let pad = 7 * scale;
+    let scale = canvas.scale().factor();
+    let pad = 7usize.saturating_mul(scale);
     let label = if rave { "THE SYSTEM IS DOWN" } else { palette_label(active) };
-    let label_w = label.len() * GLYPH_W * scale + pad * 2;
+    let label_w = label
+        .len()
+        .saturating_mul(GLYPH_W)
+        .saturating_mul(scale)
+        .saturating_add(pad.saturating_mul(2));
     if layout.start_x >= label_w {
-        super::draw_pill(canvas, layout.start_x - label_w, layout.top_y, label, true);
+        super::draw_pill(canvas, layout.start_x.saturating_sub(label_w), layout.top_y, label, true);
     }
 
     let border = scale;
@@ -86,9 +98,13 @@ pub(crate) fn draw_palette_swatches(canvas: &mut Canvas<'_>, active: Palette, ra
         let frame = if palette == active { highlight } else { dark };
         canvas.fill_rect(outer, frame);
 
-        if layout.size > border * 2 {
-            let inner = layout.size - border * 2;
-            canvas.fill_rect(Rect::new(outer.x + border, outer.y + border, inner, inner), swatch_color(palette));
+        let double_border = border.saturating_mul(2);
+        if layout.size > double_border {
+            let inner = layout.size.saturating_sub(double_border);
+            canvas.fill_rect(
+                Rect::new(outer.x.saturating_add(border), outer.y.saturating_add(border), inner, inner),
+                swatch_color(palette),
+            );
         }
     }
 }
