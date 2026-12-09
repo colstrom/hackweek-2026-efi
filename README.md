@@ -67,18 +67,20 @@ just reset-nvram-x86_64
 
 ```text
 src/
-├── main.rs                 # EFI entry point, NVRAM boot timeout setup, clean VM shutdown
-├── app.rs                  # Application state, main loop, action dispatch, pointer orchestration
-│   ├── action.rs           # Semantic user intents shared across keyboard & pointer inputs
-│   ├── lights.rs           # Ambient light switch & rapid-flip rave Easter egg state machine
-│   └── tool.rs             # Pointer tool modes (Grab, Drop, Boat)
-├── device/                 # UEFI hardware and protocol abstractions
-│   ├── clock.rs            # Architectural cycle-counter calibration & frame-rate pacer
-│   ├── display.rs          # GOP mode discovery/switching, NVRAM restore/save, blt present
-│   ├── keyboard.rs         # SimpleTextInput polling -> Action mapping
-│   └── tablet.rs           # UsbIo async interrupt transfer & absolute coordinate rescaling
-├── hud/                    # Pixel-buffer UI rendering (status pills, help modal, swatches, sprites)
-├── nvram/                  # UEFI runtime variable storage & compile-time UUIDv8 derivation
-├── stack_buf.rs            # Zero-heap core::fmt::Write buffer for HUD status lines
-└── voronoi_water/          # Procedural Voronoi caustics shader, sliding pixel web, ripples & physics
+├── lib.rs                  # Platform-agnostic, zero-allocation #![no_std] core (host-testable)
+│   ├── geom.rs             # ScreenPos, VirtualPos, ScreenSize, Rect, aspect-ratio Viewport
+│   ├── gfx.rs              # BGRX Pixel (bytemuck Pod), Canvas<'a>, scaled glyph & rect blitters
+│   ├── hud/                # Layout-driven status pills, help modal, palette swatches & cursor sprites
+│   ├── input/              # Semantic Action, LightSwitch rave state machine, unified Pointer & tools
+│   ├── stack_buf.rs        # Zero-heap core::fmt::Write buffer for HUD status lines
+│   └── water/              # Zero-alloc Voronoi caustics shader, const-baked pixel web, ripples & physics
+├── main.rs                 # EFI entry point, NVRAM boot timeout setup, App loop & clean VM shutdown
+├── pointer_dispatch.rs     # Routes polled Pointer frames into HUD Actions or WaterSim impulses
+└── uefi/                   # Thin UEFI hardware and protocol adapters
+    ├── clock.rs            # Architectural cycle-counter calibration & frame-rate pacer
+    ├── display.rs          # GOP mode discovery/switching, NVRAM restore/save, blt present
+    ├── guid.rs             # Compile-time RFC-9562 UUIDv8 vendor GUID derivation
+    ├── keyboard.rs         # SimpleTextInput polling -> Action mapping
+    ├── nvram.rs            # UEFI runtime variable persistence (resolution & scroll polarity)
+    └── tablet.rs           # UsbIo async interrupt transfer & pinned AtomicU64 mailbox
 ```
