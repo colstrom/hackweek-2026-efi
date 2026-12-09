@@ -33,6 +33,7 @@ pub enum ShaderMode {
 
 impl ShaderMode {
     /// Toggle between dynamic Voronoi caustics and dual sliding-web pixel-art mode.
+    #[must_use = "returns the toggled shader mode without mutating self"]
     pub const fn toggle(self) -> Self {
         let next = (self as usize + 1) % Self::VARIANTS.len();
         Self::VARIANTS[next]
@@ -97,7 +98,7 @@ impl WaterSim {
         self.paused
     }
 
-    pub fn toggle_pause(&mut self) {
+    pub const fn toggle_pause(&mut self) {
         self.paused = !self.paused;
     }
 
@@ -109,7 +110,8 @@ impl WaterSim {
         self.speed = (self.speed + delta).clamp(0, 8);
     }
 
-    pub fn toggle_mode(&mut self) -> ShaderMode {
+    #[must_use = "returns the newly active shader mode for callers inspecting state transitions"]
+    pub const fn toggle_mode(&mut self) -> ShaderMode {
         self.mode = self.mode.toggle();
         self.mode
     }
@@ -118,6 +120,7 @@ impl WaterSim {
         self.seeds.len() + if self.grabbed.is_some() { 1 } else { 0 }
     }
 
+    #[must_use = "returns the clamped active seed count after resizing"]
     pub fn adjust_seed_count(&mut self, delta: isize) -> usize {
         self.release_grabbed(VirtualDelta::default());
         let target = self.seeds.len().saturating_add_signed(delta);
@@ -219,7 +222,7 @@ impl WaterSim {
         self.lights_on
     }
 
-    pub fn set_lights(&mut self, on: bool) {
+    pub const fn set_lights(&mut self, on: bool) {
         self.lights_on = on;
     }
 
@@ -227,11 +230,12 @@ impl WaterSim {
         self.palette
     }
 
-    pub fn set_palette(&mut self, palette: Palette) {
+    pub const fn set_palette(&mut self, palette: Palette) {
         self.palette = palette;
     }
 
-    pub fn cycle_palette(&mut self) -> Palette {
+    #[must_use = "returns the newly selected palette for callers inspecting state transitions"]
+    pub const fn cycle_palette(&mut self) -> Palette {
         self.palette = self.palette.next();
         self.palette
     }

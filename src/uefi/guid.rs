@@ -2,7 +2,7 @@
 
 use uefi::Guid;
 
-/// Deterministically derive an RFC-9562 UUIDv8 `Guid` at compile time from a human-readable name.
+/// Deterministically derive an RFC-9562 `UUIDv8` `Guid` at compile time from a human-readable name.
 pub(super) const fn from_name(name: &str) -> Guid {
     const fn fnv1a_64(bytes: &[u8], mut hash: u64) -> u64 {
         let mut i = 0;

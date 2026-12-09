@@ -33,7 +33,7 @@ impl UsbTablet {
         boot::find_handles::<UsbIo>().ok()?.into_iter().find_map(Self::try_claim_handle)
     }
 
-    #[allow(unsafe_code)]
+    #[expect(unsafe_code, reason = "registers UEFI UsbIo async_interrupt_transfer callback")]
     fn try_claim_handle(handle: Handle) -> Option<Self> {
         let params = OpenProtocolParams {
             handle,
@@ -60,27 +60,20 @@ impl UsbTablet {
         let max_pkt = ep.max_packet_size as usize;
         let interval = (ep.interval as usize).max(4);
         let mailbox = Box::pin(AtomicU64::new(0));
-        let context: *mut c_void = (&*mailbox as *const AtomicU64 as *mut AtomicU64).cast();
+        let context: *mut c_void = (&raw const *mailbox).cast_mut().cast();
 
+        let raw_usb: *mut UsbIoProtocol = (&raw mut *usb).cast();
         // SAFETY: `UsbIo` is `#[repr(transparent)]` over `UsbIoProtocol`, and `mailbox` stays pinned until `Drop`.
-        let raw_usb: *mut UsbIoProtocol = (&mut *usb as *mut UsbIo).cast();
         let status = unsafe {
             ((*raw_usb).async_interrupt_transfer)(raw_usb, ep_addr, true.into(), interval, max_pkt, Some(tablet_irq_callback), context)
         };
 
         if status != Status::SUCCESS {
-            log::warn!("async_interrupt_transfer failed: {:?}", status);
+            log::warn!("async_interrupt_transfer failed: {status:?}");
             return None;
         }
 
-        log::info!(
-            "Claimed USB HID tablet vid={:#06x} pid={:#06x} ep={:#04x} max_pkt={} interval={}ms",
-            vid,
-            pid,
-            ep_addr,
-            max_pkt,
-            interval,
-        );
+        log::info!("Claimed USB HID tablet vid={vid:#06x} pid={pid:#06x} ep={ep_addr:#04x} max_pkt={max_pkt} interval={interval}ms");
         Some(Self {
             usb,
             mailbox,
@@ -109,9 +102,10 @@ impl UsbTablet {
 }
 
 impl Drop for UsbTablet {
-    #[allow(unsafe_code)]
+    #[expect(unsafe_code, reason = "cancels active UEFI UsbIo async_interrupt_transfer before dropping mailbox")]
     fn drop(&mut self) {
-        let raw_usb: *mut UsbIoProtocol = (&mut *self.usb as *mut UsbIo).cast();
+        let raw_usb: *mut UsbIoProtocol = (&raw mut *self.usb).cast();
+        // SAFETY: `raw_usb` is valid for the lifetime of `self.usb`; passing `is_new_transfer = false` cancels the IRQ.
         let _ = unsafe {
             ((*raw_usb).async_interrupt_transfer)(
                 raw_usb,
@@ -126,7 +120,7 @@ impl Drop for UsbTablet {
     }
 }
 
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "UEFI efiapi interrupt callback reading HID report buffer")]
 unsafe extern "efiapi" fn tablet_irq_callback(
     data: *const c_void,
     data_length: usize,
@@ -137,8 +131,9 @@ unsafe extern "efiapi" fn tablet_irq_callback(
         return Status::SUCCESS;
     }
 
-    // SAFETY: `XhciDxe` guarantees valid `data` slice and `context` points to `UsbTablet::mailbox`.
+    // SAFETY: `XhciDxe` guarantees valid `data` slice of `data_length` bytes for the callback duration.
     let bytes = unsafe { core::slice::from_raw_parts(data.cast::<u8>(), data_length) };
+    // SAFETY: `context` points to the pinned `AtomicU64` owned by `UsbTablet` until `Drop` cancels this transfer.
     let mailbox = unsafe { &*context.cast::<AtomicU64>() };
 
     let buttons = bytes[0] as u64;

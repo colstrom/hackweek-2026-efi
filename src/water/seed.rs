@@ -22,7 +22,7 @@ const fn clamp_i32(val: i32, min: i32, max: i32) -> i32 {
 }
 
 /// Minimal deterministic LCG PRNG without heap or OS entropy dependencies.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(super) struct Rng(u32);
 
 impl Rng {
@@ -31,7 +31,7 @@ impl Rng {
     }
 
     pub(super) const fn next_u32(&mut self) -> u32 {
-        self.0 = self.0.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         self.0
     }
 }
@@ -76,7 +76,7 @@ impl Velocity {
 }
 
 /// Moving Voronoi cell center in virtual shader coordinates.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Seed {
     pub(super) pos: VirtualPos,
     pub(super) vel: Velocity,
@@ -86,7 +86,7 @@ impl Seed {
     pub(super) const fn random(rng: &mut Rng, virtual_height: i32) -> Self {
         let safe_vh = if virtual_height < 1 { 1 } else { virtual_height };
         let x = (rng.next_u32() % VIRTUAL_W as u32) as i32;
-        let y = (rng.next_u32() % safe_vh as u32) as i32;
+        let y = (rng.next_u32() % safe_vh.cast_unsigned()) as i32;
         Self::at(VirtualPos::new(x, y), rng)
     }
 
@@ -199,7 +199,7 @@ impl SeedSet {
     }
 
     /// Remove and return the seed at `index`, swapping the last element into place.
-    pub(super) fn swap_remove(&mut self, index: usize) -> Option<Seed> {
+    pub(super) const fn swap_remove(&mut self, index: usize) -> Option<Seed> {
         if index >= self.len {
             return None;
         }

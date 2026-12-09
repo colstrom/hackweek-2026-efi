@@ -47,7 +47,7 @@ impl LightSwitch {
     }
 
     /// Directly toggle rave mode on or off.
-    pub fn toggle_rave(&mut self) {
+    pub const fn toggle_rave(&mut self) {
         self.rave = !self.rave;
         self.flips = 0;
         if !self.rave {
@@ -56,7 +56,7 @@ impl LightSwitch {
     }
 
     /// Restore normal lighting and clear rave state.
-    pub fn reset(&mut self) {
+    pub const fn reset(&mut self) {
         self.on = true;
         self.rave = false;
         self.flips = 0;
@@ -64,7 +64,7 @@ impl LightSwitch {
     }
 
     /// Advance the rapid-flip cooldown counter by one frame.
-    pub fn tick(&mut self) {
+    pub const fn tick(&mut self) {
         self.frames_since_flip = self.frames_since_flip.saturating_add(1);
         if self.frames_since_flip > 45 {
             self.flips = 0;

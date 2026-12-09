@@ -86,15 +86,15 @@ impl Session {
             }
             SimCommand::TogglePause => self.water.toggle_pause(),
             SimCommand::ToggleShaderMode => {
-                self.water.toggle_mode();
+                let _ = self.water.toggle_mode();
             }
             SimCommand::AdjustSpeed(delta) => self.water.adjust_speed(delta),
             SimCommand::SetPalette(palette) => self.water.set_palette(palette),
             SimCommand::CyclePalette => {
-                self.water.cycle_palette();
+                let _ = self.water.cycle_palette();
             }
             SimCommand::AdjustSeeds(delta) => {
-                self.water.adjust_seed_count(delta);
+                let _ = self.water.adjust_seed_count(delta);
             }
         }
     }
@@ -142,7 +142,7 @@ impl Session {
 
         if self.pointer.wheel_delta() != 0 {
             let sign = if self.invert_scroll { -2 } else { 2 };
-            self.water.adjust_seed_count(self.pointer.wheel_delta() as isize * sign);
+            let _ = self.water.adjust_seed_count(self.pointer.wheel_delta() as isize * sign);
         }
         if self.pointer.middle_clicked() {
             host_cmd = self.handle_command(SimCommand::Reset.into());

@@ -19,6 +19,7 @@ pub enum Palette {
 
 impl Palette {
     /// Advance to the next color palette in sequence.
+    #[must_use = "returns the next palette without mutating self"]
     pub const fn next(self) -> Self {
         let next = (self as usize + 1) % Self::VARIANTS.len();
         Self::VARIANTS[next]

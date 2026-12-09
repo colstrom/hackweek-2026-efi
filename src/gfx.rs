@@ -73,11 +73,11 @@ impl<'a> Canvas<'a> {
         self.scale
     }
 
-    pub fn pixels(&self) -> &[Pixel] {
+    pub const fn pixels(&self) -> &[Pixel] {
         self.pixels
     }
 
-    pub fn pixels_mut(&mut self) -> &mut [Pixel] {
+    pub const fn pixels_mut(&mut self) -> &mut [Pixel] {
         self.pixels
     }
 

@@ -43,15 +43,17 @@ pub(crate) struct FrameMetrics {
     pub(crate) work_tenths_ms: u32,
 }
 
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "reads architectural cycle counter register")]
 fn read_counter() -> u64 {
     #[cfg(target_arch = "aarch64")]
+    // SAFETY: Reading `cntvct_el0` is a side-effect-free EL0/EL1 system register read.
     unsafe {
         let count: u64;
         core::arch::asm!("mrs {}, cntvct_el0", out(reg) count, options(nomem, nostack, preserves_flags));
         count
     }
     #[cfg(target_arch = "x86_64")]
+    // SAFETY: `_rdtsc` reads the timestamp counter with no memory or stack side effects.
     unsafe {
         core::arch::x86_64::_rdtsc()
     }
@@ -63,7 +65,8 @@ fn read_counter() -> u64 {
 
 fn counter_freq_hz() -> u64 {
     #[cfg(target_arch = "aarch64")]
-    #[allow(unsafe_code)]
+    #[expect(unsafe_code, reason = "reads architectural timer frequency register")]
+    // SAFETY: Reading `cntfrq_el0` is a side-effect-free system register read.
     unsafe {
         let freq: u64;
         core::arch::asm!("mrs {}, cntfrq_el0", out(reg) freq, options(nomem, nostack, preserves_flags));
@@ -90,7 +93,7 @@ impl FrameClock {
     /// Calibrate the architectural cycle counter and start tracking frame durations.
     pub(crate) fn init() -> Self {
         let freq_hz = counter_freq_hz();
-        log::info!("Hardware cycle counter calibrated at {} Hz", freq_hz);
+        log::info!("Hardware cycle counter calibrated at {freq_hz} Hz");
         Self {
             freq_hz,
             frame_start: read_counter(),
@@ -129,9 +132,9 @@ impl FrameClock {
     }
 
     /// Snapshot current smoothed telemetry for HUD display.
-    pub(crate) fn metrics(&self, cap: FrameCap) -> FrameMetrics {
+    pub(crate) const fn metrics(&self, cap: FrameCap) -> FrameMetrics {
         FrameMetrics {
-            fps: (1_000_000 / self.total_us.max(1)) as u32,
+            fps: (1_000_000 / if self.total_us < 1 { 1 } else { self.total_us }) as u32,
             target_fps: cap.target_fps(),
             work_tenths_ms: ((self.work_us + 50) / 100) as u32,
         }

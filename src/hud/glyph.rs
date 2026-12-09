@@ -4,7 +4,7 @@ pub(super) const GLYPH_W: usize = 8;
 pub(super) const GLYPH_H: usize = 8;
 
 /// Minimal 8x8 bitmap font for HUD status text (uppercase + digits + symbols).
-pub(super) fn bitmap(ch: u8) -> [u8; 8] {
+pub(super) const fn bitmap(ch: u8) -> [u8; 8] {
     match ch.to_ascii_uppercase() {
         b'A' => [0x18, 0x3C, 0x66, 0x66, 0x7E, 0x66, 0x66, 0x00],
         b'B' => [0x7C, 0x66, 0x66, 0x7C, 0x66, 0x66, 0x7C, 0x00],

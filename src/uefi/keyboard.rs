@@ -37,7 +37,7 @@ fn map_key(key: Key) -> Option<InputCommand> {
             '.' | '>' => Some(SimCommand::AdjustSeeds(4).into()),
             _ => None,
         },
-        _ => None,
+        Key::Special(_) => None,
     }
 }
 

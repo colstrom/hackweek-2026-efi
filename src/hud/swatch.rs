@@ -38,7 +38,7 @@ struct SwatchLayout {
 }
 
 impl SwatchLayout {
-    fn compute(screen: ScreenSize) -> Option<Self> {
+    const fn compute(screen: ScreenSize) -> Option<Self> {
         let scale = ui_scale(screen.width());
         let pad = 7 * scale;
         let size = GLYPH_H * scale + pad * 2;

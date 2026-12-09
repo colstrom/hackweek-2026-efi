@@ -39,7 +39,7 @@ impl Sum for WaveSample {
 }
 
 /// Expanding circular wavefront in virtual shader coordinates.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Ripple {
     pos: VirtualPos,
     radius: i32,
@@ -132,7 +132,7 @@ impl RipplePool {
     }
 
     /// Clear all active ripples.
-    pub(super) fn clear(&mut self) {
+    pub(super) const fn clear(&mut self) {
         self.slots = [None; MAX_RIPPLES];
     }
 

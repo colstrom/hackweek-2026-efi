@@ -17,6 +17,7 @@ pub enum PointerTool {
 
 impl PointerTool {
     /// Cycle to the next pointer tool mode.
+    #[must_use = "returns the next pointer tool without mutating self"]
     pub const fn next(self) -> Self {
         let next = (self as usize + 1) % Self::VARIANTS.len();
         Self::VARIANTS[next]

@@ -78,9 +78,9 @@ impl Display {
     }
 
     /// Borrow the CPU backbuffer as a platform-agnostic `Canvas`.
+    #[expect(unsafe_code, reason = "reinterprets BGRX BltPixel slice as layout-identical Pixel slice")]
     pub(crate) fn canvas(&mut self) -> Canvas<'_> {
         // SAFETY: `BltPixel` and `Pixel` share identical 4-byte `BGRX` layout (`size_of == 4`, `align_of == 1`).
-        #[allow(unsafe_code)]
         let pixels: &mut [Pixel] =
             unsafe { core::slice::from_raw_parts_mut(self.backbuffer.as_mut_ptr().cast::<Pixel>(), self.backbuffer.len()) };
         Canvas::new(pixels, self.size)
