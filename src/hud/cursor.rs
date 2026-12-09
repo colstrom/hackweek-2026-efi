@@ -120,10 +120,13 @@ fn draw_sprite(canvas: &mut Canvas<'_>, origin: ScreenPos, rows: &[(u16, u16); C
     }
 }
 
+#[expect(clippy::cast_possible_truncation, reason = "screen coordinates and UI scale fit in i32")]
 fn draw_boat(canvas: &mut Canvas<'_>, pos: ScreenPos, wave_height: i32) {
     let scale = canvas.scale();
     let bob = ((wave_height - 32) / 16) * scale as i32;
-    let draw_y = (pos.y as i32 + bob).clamp(0, canvas.height().saturating_sub(1) as i32) as usize;
+    let draw_y = (pos.y as i32 + bob)
+        .clamp(0, canvas.height().saturating_sub(1) as i32)
+        .cast_unsigned() as usize;
     let origin = ScreenPos::new(pos.x, draw_y);
 
     let sail = Pixel::rgb(248, 252, 255);

@@ -45,9 +45,7 @@ pub struct Pointer {
     pos: ScreenPos,
     prev_pos: ScreenPos,
     buttons: Buttons,
-    left_clicked: bool,
-    right_clicked: bool,
-    middle_clicked: bool,
+    clicked: Buttons,
     wheel_delta: i32,
 }
 
@@ -69,15 +67,15 @@ impl Pointer {
     }
 
     pub const fn left_clicked(&self) -> bool {
-        self.left_clicked
+        self.clicked.left()
     }
 
     pub const fn right_clicked(&self) -> bool {
-        self.right_clicked
+        self.clicked.right()
     }
 
     pub const fn middle_clicked(&self) -> bool {
-        self.middle_clicked
+        self.clicked.middle()
     }
 
     pub const fn wheel_delta(&self) -> i32 {
@@ -85,15 +83,18 @@ impl Pointer {
     }
 
     /// Clear single-frame edge flags before polling input devices.
-    pub fn begin_frame(&mut self) {
-        self.left_clicked = false;
-        self.right_clicked = false;
-        self.middle_clicked = false;
+    pub const fn begin_frame(&mut self) {
+        self.clicked = Buttons(0);
         self.wheel_delta = 0;
         self.prev_pos = self.pos;
     }
 
     /// Apply a raw pointer event onto `screen`, updating position, button edges, and wheel delta.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        reason = "screen dimensions fit in isize"
+    )]
     pub fn apply(&mut self, event: PointerEvent, screen: ScreenSize) {
         let first_seen = !self.visible;
         self.visible = true;
@@ -102,15 +103,19 @@ impl Pointer {
             PointerEvent::Absolute { x, y, buttons, wheel } => {
                 self.last_abs = Some((x, y));
                 self.pos = scale_absolute(x, y, screen);
-                self.wheel_delta += wheel as i32;
+                self.wheel_delta += i32::from(wheel);
                 buttons
             }
             PointerEvent::Relative { dx, dy, buttons, wheel } => {
                 self.last_abs = None;
-                let nx = (self.pos.x as isize + dx as isize).clamp(0, screen.width() as isize - 1) as usize;
-                let ny = (self.pos.y as isize + dy as isize).clamp(0, screen.height() as isize - 1) as usize;
+                let nx = (self.pos.x as isize + isize::from(dx))
+                    .clamp(0, screen.width() as isize - 1)
+                    .cast_unsigned();
+                let ny = (self.pos.y as isize + isize::from(dy))
+                    .clamp(0, screen.height() as isize - 1)
+                    .cast_unsigned();
                 self.pos = ScreenPos::new(nx, ny);
-                self.wheel_delta += wheel as i32;
+                self.wheel_delta += i32::from(wheel);
                 buttons
             }
         };
@@ -118,9 +123,7 @@ impl Pointer {
         if first_seen {
             self.prev_pos = self.pos;
         }
-        self.left_clicked |= next_buttons.left() && !self.buttons.left();
-        self.right_clicked |= next_buttons.right() && !self.buttons.right();
-        self.middle_clicked |= next_buttons.middle() && !self.buttons.middle();
+        self.clicked.0 |= next_buttons.0 & !self.buttons.0;
         self.buttons = next_buttons;
     }
 
@@ -147,6 +150,10 @@ impl Pointer {
     }
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "scaled pixel coordinates are bounded by screen dimensions"
+)]
 const fn scale_absolute(raw_x: u16, raw_y: u16, screen: ScreenSize) -> ScreenPos {
     let rx = if raw_x as u64 > TABLET_AXIS_MAX {
         TABLET_AXIS_MAX

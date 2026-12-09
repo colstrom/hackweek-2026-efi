@@ -16,6 +16,12 @@ const WOBBLE_LUT: [i32; 32] = [
     0, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4, 3, 3, 2, 2, 1, 0, -1, -2, -2, -3, -3, -4, -4, -4, -4, -4, -3, -3, -2, -2, -1,
 ];
 
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::indexing_slicing,
+    reason = "compile-time 128x128 lookup table with bounded indices"
+)]
 const fn bake_toroidal_web(seed: u32) -> [u8; TILE * TILE] {
     let mut rng = Rng::new(seed);
     let mut dots = [(0i32, 0i32); WEB_DOTS];
@@ -76,19 +82,23 @@ static WEB_B: [u8; TILE * TILE] = bake_toroidal_web(0xCAFE_1337);
 
 /// Sample quantized pixel-art water caustics at native screen pixel `(x, y)` with UV ripple offsets.
 #[inline]
+#[expect(
+    clippy::indexing_slicing,
+    reason = "indices are bitwise-masked to 0..31 and 0..127 within fixed arrays"
+)]
 pub(super) fn sample_web(x: i32, y: i32, tick: i32, ripple: WaveSample, palette: Palette) -> Pixel {
-    let wob_x = WOBBLE_LUT[((y + tick) >> 2) as usize & 31];
-    let wob_y = WOBBLE_LUT[((x - tick) >> 2) as usize & 31];
+    let wob_x = WOBBLE_LUT[((y + tick) >> 2).cast_unsigned() as usize & 31];
+    let wob_y = WOBBLE_LUT[((x - tick) >> 2).cast_unsigned() as usize & 31];
     let u = x + wob_x + ripple.warp.dx;
     let v = y + wob_y + ripple.warp.dy;
 
-    let ua = ((u + (tick >> 1)) & TILE_MASK) as usize;
-    let va = ((v + (tick >> 2)) & TILE_MASK) as usize;
-    let ub = ((u - (tick >> 2) + 37) & TILE_MASK) as usize;
-    let vb = ((v + (tick >> 1) + 73) & TILE_MASK) as usize;
+    let ua = ((u + (tick >> 1)) & TILE_MASK).cast_unsigned() as usize;
+    let va = ((v + (tick >> 2)) & TILE_MASK).cast_unsigned() as usize;
+    let ub = ((u - (tick >> 2) + 37) & TILE_MASK).cast_unsigned() as usize;
+    let vb = ((v + (tick >> 1) + 73) & TILE_MASK).cast_unsigned() as usize;
 
-    let a = WEB_A[va * TILE + ua] as i32;
-    let b = WEB_B[vb * TILE + ub] as i32;
+    let a = i32::from(WEB_A[va * TILE + ua]);
+    let b = i32::from(WEB_B[vb * TILE + ub]);
     let cross = a + b + (ripple.foam >> 3);
 
     // Quantize into 3 crisp pixel-art bands + sparse animated sparkle glints

@@ -87,9 +87,12 @@ impl<'a> Canvas<'a> {
         if rect.x >= x_end {
             return;
         }
+        let width = self.width();
         for y in rect.y..y_end {
-            let row = y * self.width();
-            self.pixels[row + rect.x..row + x_end].fill(color);
+            let row = y.saturating_mul(width);
+            if let Some(span) = self.pixels.get_mut(row.saturating_add(rect.x)..row.saturating_add(x_end)) {
+                span.fill(color);
+            }
         }
     }
 
@@ -100,12 +103,15 @@ impl<'a> Canvas<'a> {
         if rect.x >= x_end {
             return;
         }
+        let width = self.width();
         for y in rect.y..y_end {
-            let row = y * self.width();
-            for px in &mut self.pixels[row + rect.x..row + x_end] {
-                px.red = (px.red >> 3) + (px.red >> 4);
-                px.green = (px.green >> 3) + (px.green >> 4);
-                px.blue = (px.blue >> 3) + (px.blue >> 4);
+            let row = y.saturating_mul(width);
+            if let Some(span) = self.pixels.get_mut(row.saturating_add(rect.x)..row.saturating_add(x_end)) {
+                for px in span {
+                    px.red = (px.red >> 3) + (px.red >> 4);
+                    px.green = (px.green >> 3) + (px.green >> 4);
+                    px.blue = (px.blue >> 3) + (px.blue >> 4);
+                }
             }
         }
     }
@@ -128,6 +134,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[expect(clippy::large_stack_arrays, reason = "no_std host unit test allocates framebuffer on stack")]
     fn canvas_fill_and_dim_rect() {
         let size = ScreenSize::new_clamped(640, 480);
         let mut buf = [Pixel::rgb(160, 80, 32); 640 * 480];
@@ -135,11 +142,11 @@ mod tests {
 
         assert_eq!(canvas.scale(), 2);
         canvas.dim_rect(Rect::new(0, 0, 4, 4));
-        assert_eq!(canvas.pixels()[0], Pixel::rgb(30, 15, 6));
+        assert_eq!(canvas.pixels().first(), Some(&Pixel::rgb(30, 15, 6)));
 
         let accent = Pixel::rgb(255, 255, 255);
         canvas.fill_rect(Rect::new(2, 2, 2, 2), accent);
-        assert_eq!(canvas.pixels()[2 * 640 + 2], accent);
-        assert_eq!(canvas.pixels()[0], Pixel::rgb(30, 15, 6));
+        assert_eq!(canvas.pixels().get(2 * 640 + 2), Some(&accent));
+        assert_eq!(canvas.pixels().first(), Some(&Pixel::rgb(30, 15, 6)));
     }
 }

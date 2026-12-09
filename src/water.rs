@@ -34,6 +34,7 @@ pub enum ShaderMode {
 impl ShaderMode {
     /// Toggle between dynamic Voronoi caustics and dual sliding-web pixel-art mode.
     #[must_use = "returns the toggled shader mode without mutating self"]
+    #[expect(clippy::indexing_slicing, reason = "modulo VARIANTS.len() guarantees valid index")]
     pub const fn toggle(self) -> Self {
         let next = (self as usize + 1) % Self::VARIANTS.len();
         Self::VARIANTS[next]
@@ -276,7 +277,7 @@ impl WaterSim {
 
         if rave {
             self.rave_phase = self.rave_phase.wrapping_add(1);
-            if (self.rave_phase & 7) == 0 {
+            if self.rave_phase.is_multiple_of(8) {
                 self.rave_pulse();
                 dirty = true;
             }
@@ -287,11 +288,12 @@ impl WaterSim {
     }
 
     /// Resize the simulation viewport and rescale seed coordinates proportionally.
+    #[expect(clippy::cast_possible_truncation, reason = "clamped to 0..=new_vh which fits in i32")]
     pub fn resize(&mut self, new_viewport: Viewport) {
-        let new_vh = new_viewport.virtual_height() as i64;
-        let old_vh = self.viewport.virtual_height().max(1) as i64;
+        let new_vh = i64::from(new_viewport.virtual_height());
+        let old_vh = i64::from(self.viewport.virtual_height().max(1));
         for s in self.seeds.as_mut_slice().iter_mut().chain(self.grabbed.iter_mut()) {
-            s.pos.y = ((s.pos.y as i64 * new_vh) / old_vh).clamp(0, new_vh) as i32;
+            s.pos.y = ((i64::from(s.pos.y) * new_vh) / old_vh).clamp(0, new_vh) as i32;
         }
         self.viewport = new_viewport;
         self.step = (new_viewport.screen().width() / VIRTUAL_WIDTH).clamp(2, 4);

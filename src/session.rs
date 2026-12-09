@@ -184,7 +184,7 @@ impl Session {
                 self.water.apply_impulse(WaterImpulse::Splash { pos: vpos, strength: 120 });
             }
         }
-        if self.tool == PointerTool::Boat && (vdelta.dx != 0 || vdelta.dy != 0) && (self.step_count & 3) == 0 {
+        if self.tool == PointerTool::Boat && (vdelta.dx != 0 || vdelta.dy != 0) && self.step_count.is_multiple_of(4) {
             self.water.apply_impulse(WaterImpulse::Splash { pos: vpos, strength: 36 });
         }
         self.water.apply_impulse(WaterImpulse::HoverWake(vpos));

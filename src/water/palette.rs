@@ -6,6 +6,16 @@ use strum::VariantArray;
 
 use crate::gfx::Pixel;
 
+const fn clamp_u8(val: i32) -> u8 {
+    if val < 0 {
+        0
+    } else if val > 255 {
+        255
+    } else {
+        val as u8
+    }
+}
+
 /// Color theme used to shade procedural water waves and caustic ridges.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, EnumIter, FromRepr, VariantArray)]
 #[repr(u8)]
@@ -20,12 +30,14 @@ pub enum Palette {
 impl Palette {
     /// Advance to the next color palette in sequence.
     #[must_use = "returns the next palette without mutating self"]
+    #[expect(clippy::indexing_slicing, reason = "modulo VARIANTS.len() guarantees valid index")]
     pub const fn next(self) -> Self {
         let next = (self as usize + 1) % Self::VARIANTS.len();
         Self::VARIANTS[next]
     }
 
     /// Pick a non-sequential palette from a pseudo-random seed value.
+    #[expect(clippy::indexing_slicing, reason = "modulo VARIANTS.len() guarantees valid index")]
     pub const fn from_hash(seed: u32) -> Self {
         let idx = ((seed >> 16) as usize) % Self::VARIANTS.len();
         Self::VARIANTS[idx]
@@ -43,9 +55,6 @@ impl Palette {
                 (luma, luma, luma)
             }
         };
-        let r = if r > 255 { 255 } else { r as u8 };
-        let g = if g > 255 { 255 } else { g as u8 };
-        let b = if b > 255 { 255 } else { b as u8 };
-        Pixel::rgb(r, g, b)
+        Pixel::rgb(clamp_u8(r), clamp_u8(g), clamp_u8(b))
     }
 }

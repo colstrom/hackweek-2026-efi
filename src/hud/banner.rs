@@ -66,6 +66,7 @@ pub(super) struct TopBarLayout {
 }
 
 impl TopBarLayout {
+    #[expect(clippy::indexing_slicing, reason = "const loop bounded by TOP_SEGMENTS.len() and 4 badge entries")]
     pub(super) const fn compute(screen: ScreenSize) -> Self {
         let scale = ui_scale(screen.width());
         let pad = 7 * scale;

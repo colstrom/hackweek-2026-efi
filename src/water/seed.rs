@@ -85,7 +85,7 @@ pub(super) struct Seed {
 impl Seed {
     pub(super) const fn random(rng: &mut Rng, virtual_height: i32) -> Self {
         let safe_vh = if virtual_height < 1 { 1 } else { virtual_height };
-        let x = (rng.next_u32() % VIRTUAL_W as u32) as i32;
+        let x = (rng.next_u32() % VIRTUAL_W.cast_unsigned()) as i32;
         let y = (rng.next_u32() % safe_vh.cast_unsigned()) as i32;
         Self::at(VirtualPos::new(x, y), rng)
     }
@@ -181,17 +181,19 @@ impl SeedSet {
     }
 
     pub(super) fn as_slice(&self) -> &[Seed] {
-        &self.items[..self.len]
+        self.items.get(..self.len).unwrap_or(&[])
     }
 
     pub(super) fn as_mut_slice(&mut self) -> &mut [Seed] {
-        &mut self.items[..self.len]
+        self.items.get_mut(..self.len).unwrap_or(&mut [])
     }
 
     pub(super) fn resize_count(&mut self, target: usize, rng: &mut Rng, virtual_height: i32) -> usize {
         let clamped = target.clamp(MIN_SEEDS, MAX_SEEDS);
         while self.len < clamped {
-            self.items[self.len] = Seed::random(rng, virtual_height);
+            if let Some(slot) = self.items.get_mut(self.len) {
+                *slot = Seed::random(rng, virtual_height);
+            }
             self.len += 1;
         }
         self.len = clamped;
@@ -199,13 +201,13 @@ impl SeedSet {
     }
 
     /// Remove and return the seed at `index`, swapping the last element into place.
-    pub(super) const fn swap_remove(&mut self, index: usize) -> Option<Seed> {
-        if index >= self.len {
-            return None;
+    pub(super) fn swap_remove(&mut self, index: usize) -> Option<Seed> {
+        let removed = *self.items.get(index)?;
+        self.len = self.len.saturating_sub(1);
+        let tail = *self.items.get(self.len)?;
+        if let Some(slot) = self.items.get_mut(index) {
+            *slot = tail;
         }
-        self.len -= 1;
-        let removed = self.items[index];
-        self.items[index] = self.items[self.len];
         Some(removed)
     }
 
@@ -213,9 +215,13 @@ impl SeedSet {
     pub(super) fn push_or_replace_oldest(&mut self, seed: Seed) {
         if self.len >= MAX_SEEDS {
             self.items.copy_within(1..MAX_SEEDS, 0);
-            self.items[MAX_SEEDS - 1] = seed;
+            if let Some(last) = self.items.last_mut() {
+                *last = seed;
+            }
         } else {
-            self.items[self.len] = seed;
+            if let Some(slot) = self.items.get_mut(self.len) {
+                *slot = seed;
+            }
             self.len += 1;
         }
     }

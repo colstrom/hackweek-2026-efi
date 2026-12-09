@@ -6,6 +6,7 @@ use core::num::NonZeroUsize;
 pub const VIRTUAL_WIDTH: usize = 800;
 
 /// Signed logical shader width (`0..=800`) for integer math in physics and shaders.
+#[expect(clippy::cast_possible_truncation, reason = "VIRTUAL_WIDTH is 800, well within i32::MAX")]
 pub const VIRTUAL_W: i32 = VIRTUAL_WIDTH as i32;
 
 /// Non-empty physical framebuffer dimensions in pixels.
@@ -112,6 +113,7 @@ pub struct Viewport {
 }
 
 impl Viewport {
+    #[expect(clippy::cast_possible_truncation, reason = "aspect-scaled virtual height fits in i32")]
     pub const fn new(screen: ScreenSize) -> Self {
         let vh = ((screen.height() as i64 * VIRTUAL_WIDTH as i64) / screen.width() as i64) as i32;
         let virtual_height = if vh < 1 { 1 } else { vh };
@@ -130,9 +132,13 @@ impl Viewport {
         self.virtual_height
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "projected virtual coordinates are bounded by 0..=800 and virtual_height"
+    )]
     pub const fn to_virtual(self, pos: ScreenPos) -> VirtualPos {
         let vx = ((pos.x as u64 * VIRTUAL_WIDTH as u64) / self.screen.width() as u64) as i32;
-        let vy = ((pos.y as u64 * self.virtual_height as u64) / self.screen.height() as u64) as i32;
+        let vy = ((pos.y as u64 * self.virtual_height.cast_unsigned() as u64) / self.screen.height() as u64) as i32;
         VirtualPos::new(vx, vy)
     }
 }

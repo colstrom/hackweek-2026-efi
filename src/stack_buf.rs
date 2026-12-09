@@ -23,17 +23,19 @@ impl<const N: usize> StackBuf<N> {
 
     /// View the written UTF-8 bytes as a string slice.
     pub fn as_str(&self) -> &str {
-        core::str::from_utf8(&self.buf[..self.len]).unwrap_or("")
+        self.buf.get(..self.len).and_then(|s| core::str::from_utf8(s).ok()).unwrap_or("")
     }
 }
 
 impl<const N: usize> Write for StackBuf<N> {
     fn write_str(&mut self, s: &str) -> core::fmt::Result {
         let bytes = s.as_bytes();
-        let avail = N - self.len;
+        let avail = N.saturating_sub(self.len);
         let take = bytes.len().min(avail);
-        self.buf[self.len..self.len + take].copy_from_slice(&bytes[..take]);
-        self.len += take;
+        if let (Some(dst), Some(src)) = (self.buf.get_mut(self.len..self.len + take), bytes.get(..take)) {
+            dst.copy_from_slice(src);
+            self.len += take;
+        }
         if take < bytes.len() { Err(core::fmt::Error) } else { Ok(()) }
     }
 }
