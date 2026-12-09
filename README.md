@@ -2,16 +2,17 @@
 
 A bare-metal (`#![no_std]`, `#![no_main]`) interactive Voronoi water caustics visualizer written in Rust that runs directly inside **UEFI firmware**—before an operating system ever boots—on both `aarch64` and `x86_64`.
 
-Inspired by [this short on how *Valdrin* renders pixel-art water](https://www.youtube.com/watch?v=lF_oc6Tq0iU) using Voronoi edge patterns.
+Inspired by [this short on how *Valdrin* renders pixel-art water](https://youtube.com/watch?v=lF_oc6Tq0iU) using Voronoi edge patterns.
 
 ## Highlights
 
 - **Pre-OS Bare-Metal Graphics:** Uses UEFI Graphics Output Protocol (`GOP`) with dynamic mode switching (`640x480` up to `4K`) and two switchable software shaders (`[M]`): adaptive block-stepped Voronoi caustics and a dual toroidal sliding-web pixel-art mode with sparkle glints.
+- **WASM-Ready Core (`lib.rs`):** All simulation physics, HUD layout/rendering, pointer state machines, and input command routing live in a zero-allocation `#![no_std]` core library (`Session`), leaving platform adapters (`src/main.rs` for UEFI, or a future `wasm32` host) as thin I/O shells.
 - **Interrupt-Driven USB HID Tablet Input:** Discovers and claims QEMU's `usb-tablet` via `UsbIoProtocol::async_interrupt_transfer` backed by lock-free `AtomicU64` mailboxes, coexisting cleanly with `SimpleTextInput` (`usb-kbd`).
 - **Interactive Fluid Physics & Pointer Tools:** Hover wakes, expanding circular click ripples, radial shockwaves, and three distinct pointer tools (`LMB:GRAB` hand sprite for dragging/flinging cells, `LMB:DROP` arrow for spawning seeds, and `LMB:BOAT` wave-bobbing sailboat that leaves trailing wakes)—including responsive shockwave/ripple impulses while paused.
 - **UEFI NVRAM Persistence:** Deterministically derives an RFC-9562 UUIDv8 vendor GUID from the crate name at compile time to persist preferred screen resolution and scroll polarity across reboots in `NON_VOLATILE` runtime variables.
 - **Hardware Cycle-Counter Frame Pacing:** Calibrates `CNTVCT_EL0` (`aarch64`) / `RDTSC` (`x86_64`) to measure exact per-frame CPU render time and pace frames across `30 / 60 / 120 / 240 FPS` or uncapped modes.
-- **Interactive Zero-Allocation HUD:** Custom drop-shadow bitmap typography, clickable top-bar status badges (`FPS`, `ACTIVE/PAUSED`, `LIGHTS`, `LMB:GRAB/DROP/BOAT`, `[?]`), bottom-right palette swatches, and a centered `[?]` shortcut overlay.
+- **Interactive Zero-Allocation HUD:** Custom drop-shadow bitmap typography, single-source-of-truth clickable top-bar status badges (`FPS`, `ACTIVE/PAUSED`, `LIGHTS`, `LMB:GRAB/DROP/BOAT`, `[?]`), bottom-right palette swatches, and a centered `[?]` shortcut overlay.
 
 ## Controls
 
@@ -67,20 +68,20 @@ just reset-nvram-x86_64
 
 ```text
 src/
-├── lib.rs                  # Platform-agnostic, zero-allocation #![no_std] core (host-testable)
-│   ├── geom.rs             # ScreenPos, VirtualPos, ScreenSize, Rect, aspect-ratio Viewport
+├── lib.rs                  # Platform-agnostic, zero-allocation #![no_std] core (host-testable, WASM-ready)
+│   ├── geom.rs             # Non-empty ScreenSize, ScreenPos, VirtualPos, Rect, aspect-ratio Viewport
 │   ├── gfx.rs              # BGRX Pixel (bytemuck Pod), Canvas<'a>, scaled glyph & rect blitters
-│   ├── hud/                # Layout-driven status pills, help modal, palette swatches & cursor sprites
-│   ├── input/              # Semantic Action, LightSwitch rave state machine, unified Pointer & tools
+│   ├── hud/                # Single-source-of-truth TopBarLayout, help modal, palette swatches & cursors
+│   ├── input/              # Domain-scoped InputCommand (Sim/Ui/Host), LightSwitch, Pointer & tools
+│   ├── session.rs          # Self-contained Session state machine (input routing, tick & render)
 │   ├── stack_buf.rs        # Zero-heap core::fmt::Write buffer for HUD status lines
 │   └── water/              # Zero-alloc Voronoi caustics shader, const-baked pixel web, ripples & physics
-├── main.rs                 # EFI entry point, NVRAM boot timeout setup, App loop & clean VM shutdown
-├── pointer_dispatch.rs     # Routes polled Pointer frames into HUD Actions or WaterSim impulses
+├── main.rs                 # Thin UEFI entry point, NVRAM boot timeout setup, App loop & VM shutdown
 └── uefi/                   # Thin UEFI hardware and protocol adapters
     ├── clock.rs            # Architectural cycle-counter calibration & frame-rate pacer
     ├── display.rs          # GOP mode discovery/switching, NVRAM restore/save, blt present
     ├── guid.rs             # Compile-time RFC-9562 UUIDv8 vendor GUID derivation
-    ├── keyboard.rs         # SimpleTextInput polling -> Action mapping
+    ├── keyboard.rs         # SimpleTextInput polling -> InputCommand mapping
     ├── nvram.rs            # UEFI runtime variable persistence (resolution & scroll polarity)
     └── tablet.rs           # UsbIo async interrupt transfer & pinned AtomicU64 mailbox
 ```
