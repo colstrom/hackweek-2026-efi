@@ -12,7 +12,7 @@ const HELP_LINES: [&str; 15] = [
     "[SPACE]    PAUSE / RESUME",
     "[M]        CAUSTICS / PIXEL WEB",
     "[P / 1-4]  CYCLE / SELECT PALETTE",
-    "[L]        LIGHT SWITCH (SHIFT:RAVE)",
+    "[L]        LIGHT SWITCH",
     "[G]        TOOL: GRAB / DROP / BOAT",
     "[, / .]    ADJUST SEED COUNT",
     "[- / +]    ADJUST WAVE SPEED",
