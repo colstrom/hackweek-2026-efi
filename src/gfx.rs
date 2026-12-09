@@ -170,4 +170,14 @@ mod tests {
         assert_eq!(canvas.pixels().get(2 * 640 + 2), Some(&accent));
         assert_eq!(canvas.pixels().first(), Some(&Pixel::rgb(30, 15, 6)));
     }
+
+    #[test]
+    fn ui_scale_steps_across_resolution_tiers() {
+        assert_eq!(UiScale::from_width(1), UiScale::X2);
+        assert_eq!(UiScale::from_width(640), UiScale::X2);
+        assert_eq!(UiScale::from_width(1280), UiScale::X2);
+        assert_eq!(UiScale::from_width(1920), UiScale::X3);
+        assert_eq!(UiScale::from_width(2560), UiScale::X4);
+        assert_eq!(UiScale::from_width(3840), UiScale::X4);
+    }
 }

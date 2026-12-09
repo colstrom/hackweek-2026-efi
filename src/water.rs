@@ -327,11 +327,28 @@ mod tests {
     use crate::geom::ScreenSize;
 
     #[test]
-    fn seed_count_clamps_to_bounds() {
+    fn seed_count_and_speed_clamp_to_bounded_ranges() {
         let mut sim = WaterSim::new(Viewport::new(ScreenSize::new_clamped(800, 600)));
         assert_eq!(sim.seed_count().get(), 24);
         assert_eq!(sim.adjust_seed_count(100).get(), 64);
         assert_eq!(sim.adjust_seed_count(-100).get(), 4);
+
+        assert_eq!(sim.speed().get(), 1);
+        sim.adjust_speed(50);
+        assert_eq!(sim.speed().get(), 8);
+        sim.adjust_speed(-50);
+        assert_eq!(sim.speed().get(), 0);
+    }
+
+    #[test]
+    fn wave_height_samples_within_valid_range() {
+        let sim = WaterSim::new(Viewport::new(ScreenSize::new_clamped(800, 600)));
+        for x in (0..=800).step_by(80) {
+            for y in (0..=600).step_by(60) {
+                let h = sim.wave_height_at(VirtualPos::new(x, y));
+                assert!((0..=63).contains(&h.get()));
+            }
+        }
     }
 
     #[test]

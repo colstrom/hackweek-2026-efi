@@ -40,3 +40,18 @@ impl<const N: usize> Write for StackBuf<N> {
         if take < bytes.len() { Err(core::fmt::Error) } else { Ok(()) }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stack_buf_truncates_and_returns_fmt_error_on_overflow() {
+        let mut buf = StackBuf::<5>::new();
+        assert_eq!(write!(buf, "hello"), Ok(()));
+        assert_eq!(buf.as_str(), "hello");
+
+        assert_eq!(write!(buf, "!"), Err(core::fmt::Error));
+        assert_eq!(buf.as_str(), "hello");
+    }
+}

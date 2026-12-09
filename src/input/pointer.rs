@@ -207,4 +207,22 @@ mod tests {
         assert!(!ptr.left_clicked());
         assert!(ptr.left_down());
     }
+
+    #[test]
+    fn out_of_range_tablet_coordinates_clamp_cleanly() {
+        let screen = ScreenSize::new_clamped(1920, 1080);
+        let mut ptr = Pointer::default();
+
+        ptr.begin_frame();
+        ptr.apply(
+            PointerEvent::Absolute {
+                x: u16::MAX,
+                y: 45_000,
+                buttons: Buttons::empty(),
+                wheel: 0,
+            },
+            screen,
+        );
+        assert_eq!(ptr.pos(), ScreenPos::new(1919, 1079));
+    }
 }
