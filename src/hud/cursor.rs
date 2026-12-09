@@ -5,6 +5,8 @@ use crate::geom::ScreenPos;
 use crate::gfx::Canvas;
 use crate::gfx::Pixel;
 use crate::input::PointerTool;
+use crate::water::MID_WAVE_HEIGHT;
+use crate::water::WaveHeight;
 
 const CURSOR_W: usize = 16;
 const CURSOR_H: usize = 16;
@@ -14,7 +16,7 @@ const CURSOR_H: usize = 16;
 pub struct CursorRenderState {
     pub pos: ScreenPos,
     pub tool: PointerTool,
-    pub wave_height: i32,
+    pub wave_height: WaveHeight,
     pub left_down: bool,
     pub right_down: bool,
 }
@@ -128,9 +130,9 @@ fn draw_sprite(canvas: &mut Canvas<'_>, origin: ScreenPos, rows: &[(u16, u16); C
     }
 }
 
-fn draw_boat(canvas: &mut Canvas<'_>, pos: ScreenPos, wave_height: i32) {
+fn draw_boat(canvas: &mut Canvas<'_>, pos: ScreenPos, wave_height: WaveHeight) {
     let scale = canvas.scale().factor() as i32;
-    let bob = (wave_height.saturating_sub(32) / 16).saturating_mul(scale);
+    let bob = (wave_height.get().saturating_sub(MID_WAVE_HEIGHT.get()) / 16).saturating_mul(scale);
     let max_y = canvas.height().saturating_sub(1) as i32;
     let draw_y = (pos.y as i32).saturating_add(bob).clamp(0, max_y).cast_unsigned() as usize;
     let origin = ScreenPos::new(pos.x, draw_y);

@@ -1,5 +1,7 @@
 // src/water/caustics.rs
 
+use bounded_integer::BoundedI32;
+
 use super::ShaderMode;
 use super::WaterSim;
 use super::web;
@@ -9,6 +11,12 @@ use crate::geom::VirtualDelta;
 use crate::geom::VirtualPos;
 use crate::gfx::Canvas;
 use crate::gfx::Pixel;
+
+/// Procedural wave height (`0..=63`) sampled at a virtual water coordinate.
+pub type WaveHeight = BoundedI32<0, 63>;
+
+/// Neutral wave height (`32`) used when the boat cursor is inactive.
+pub const MID_WAVE_HEIGHT: WaveHeight = WaveHeight::const_new::<32>();
 
 const WAVE_HEIGHT_MASK: i32 = 0x3F;
 const VORONOI_DISP_SHIFT: u32 = 2;
@@ -24,6 +32,7 @@ struct VoronoiHit {
 }
 
 impl WaterSim {
+    #[expect(clippy::arithmetic_side_effects, reason = "virtual coordinates are bounded within 0..=800")]
     fn nearest_voronoi_cells(&self, p: VirtualPos) -> VoronoiHit {
         let mut d1 = i32::MAX;
         let mut d2 = i32::MAX;
@@ -47,12 +56,14 @@ impl WaterSim {
     }
 
     /// Sample the local wave height (`0..=63`) at `pos`.
-    pub fn wave_height_at(&self, pos: VirtualPos) -> i32 {
+    #[expect(clippy::arithmetic_side_effects, reason = "masked to 0..=63 via WAVE_HEIGHT_MASK")]
+    pub fn wave_height_at(&self, pos: VirtualPos) -> WaveHeight {
         let hit = self.nearest_voronoi_cells(pos);
         let ripple = self.ripples.sample(pos);
         let disp_x = pos.x + (hit.nearest_offset.dx >> VORONOI_DISP_SHIFT) + ripple.warp.dx;
         let disp_y = pos.y + (hit.nearest_offset.dy >> VORONOI_DISP_SHIFT) + ripple.warp.dy;
-        ((disp_x + self.tick) ^ (disp_y - self.tick)) & WAVE_HEIGHT_MASK
+        let raw = ((disp_x.wrapping_add(self.tick)) ^ (disp_y.wrapping_sub(self.tick))) & WAVE_HEIGHT_MASK;
+        WaveHeight::new_saturating(raw)
     }
 
     const fn apply_lighting(&self, mut pixel: Pixel) -> Pixel {
@@ -64,15 +75,16 @@ impl WaterSim {
         pixel
     }
 
+    #[expect(clippy::arithmetic_side_effects, reason = "bounded virtual coordinates and clamped edge distance")]
     fn sample_caustics(&self, p: VirtualPos) -> Pixel {
         let hit = self.nearest_voronoi_cells(p);
         let ripple = self.ripples.sample(p);
 
         let disp_x = p.x + (hit.nearest_offset.dx >> VORONOI_DISP_SHIFT) + ripple.warp.dx;
         let disp_y = p.y + (hit.nearest_offset.dy >> VORONOI_DISP_SHIFT) + ripple.warp.dy;
-        let wave = ((disp_x + self.tick) ^ (disp_y - self.tick)) & WAVE_HEIGHT_MASK;
+        let wave = ((disp_x.wrapping_add(self.tick)) ^ (disp_y.wrapping_sub(self.tick))) & WAVE_HEIGHT_MASK;
 
-        let edge = (hit.d2 - hit.d1).clamp(0, CAUSTIC_EDGE_MAX_DIST_SQ) >> CAUSTIC_EDGE_SHIFT;
+        let edge = (hit.d2.saturating_sub(hit.d1)).clamp(0, CAUSTIC_EDGE_MAX_DIST_SQ) >> CAUSTIC_EDGE_SHIFT;
         let ridge_foam = if edge < CAUSTIC_EDGE_WIDTH {
             (CAUSTIC_EDGE_WIDTH - edge) * CAUSTIC_FOAM_GAIN
         } else {
@@ -83,7 +95,11 @@ impl WaterSim {
     }
 
     /// Render the active water shader into `canvas`.
-    #[expect(clippy::cast_possible_truncation, reason = "screen/virtual coordinates fit in i32")]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::arithmetic_side_effects,
+        reason = "16.16 fixed-point projection over bounded screen dimensions"
+    )]
     pub fn render(&self, canvas: &mut Canvas<'_>) {
         let width = canvas.width();
         let height = canvas.height();

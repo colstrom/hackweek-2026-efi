@@ -1,12 +1,16 @@
 // src/water/seed.rs
 
+use bounded_integer::BoundedUsize;
+
 use crate::geom::VIRTUAL_W;
 use crate::geom::VirtualDelta;
 use crate::geom::VirtualPos;
 
+/// Active Voronoi seed count bounded to `4..=64`.
+pub type SeedCount = BoundedUsize<4, 64>;
+
 pub(super) const DEFAULT_SEEDS: usize = 24;
-pub(super) const MIN_SEEDS: usize = 4;
-pub(super) const MAX_SEEDS: usize = 64;
+pub(super) const MAX_SEEDS: usize = SeedCount::MAX.get();
 
 const CRUISE_SPEED_LIMIT: i32 = 2;
 const MAX_FLING_SPEED: i32 = 10;
@@ -61,16 +65,16 @@ impl Velocity {
     }
 
     pub(super) const fn apply_impulse(&mut self, dvx: i32, dvy: i32) {
-        self.vx = clamp_i32(self.vx + dvx, -MAX_FLING_SPEED, MAX_FLING_SPEED);
-        self.vy = clamp_i32(self.vy + dvy, -MAX_FLING_SPEED, MAX_FLING_SPEED);
+        self.vx = clamp_i32(self.vx.saturating_add(dvx), -MAX_FLING_SPEED, MAX_FLING_SPEED);
+        self.vy = clamp_i32(self.vy.saturating_add(dvy), -MAX_FLING_SPEED, MAX_FLING_SPEED);
     }
 
     pub(super) const fn dampen(&mut self) {
         if self.vx.abs() > CRUISE_SPEED_LIMIT {
-            self.vx -= self.vx.signum();
+            self.vx = self.vx.saturating_sub(self.vx.signum());
         }
         if self.vy.abs() > CRUISE_SPEED_LIMIT {
-            self.vy -= self.vy.signum();
+            self.vy = self.vy.saturating_sub(self.vy.signum());
         }
     }
 }
@@ -83,6 +87,7 @@ pub(super) struct Seed {
 }
 
 impl Seed {
+    #[expect(clippy::arithmetic_side_effects, reason = "VIRTUAL_W and safe_vh are non-zero")]
     pub(super) const fn random(rng: &mut Rng, virtual_height: i32) -> Self {
         let safe_vh = if virtual_height < 1 { 1 } else { virtual_height };
         let x = (rng.next_u32() % VIRTUAL_W.cast_unsigned()) as i32;
@@ -90,6 +95,7 @@ impl Seed {
         Self::at(VirtualPos::new(x, y), rng)
     }
 
+    #[expect(clippy::arithmetic_side_effects, reason = "modulo 5 result is 0..=4")]
     pub(super) const fn at(pos: VirtualPos, rng: &mut Rng) -> Self {
         let r = rng.next_u32();
         let mut vx = ((r >> 8) % 5) as i32 - 2;
@@ -106,6 +112,7 @@ impl Seed {
         }
     }
 
+    #[expect(clippy::arithmetic_side_effects, reason = "coordinates are bounded within 0..=800")]
     pub(super) const fn dist_sq_to(&self, p: VirtualPos) -> i32 {
         let dx = self.pos.x - p.x;
         let dy = self.pos.y - p.y;
@@ -113,8 +120,8 @@ impl Seed {
     }
 
     pub(super) fn drag_to(&mut self, p: VirtualPos, virtual_height: i32) {
-        self.pos.x = p.x.clamp(1, VIRTUAL_W - 1);
-        self.pos.y = p.y.clamp(1, virtual_height.max(2) - 1);
+        self.pos.x = p.x.clamp(1, VIRTUAL_W.saturating_sub(1));
+        self.pos.y = p.y.clamp(1, virtual_height.max(2).saturating_sub(1));
         self.vel = Velocity::ZERO;
     }
 
@@ -126,6 +133,7 @@ impl Seed {
         self.vel.is_boosted()
     }
 
+    #[expect(clippy::arithmetic_side_effects, reason = "coordinates and radius (220) fit comfortably in i32")]
     pub(super) const fn repel_from(&mut self, center: VirtualPos, radius: i32, shift: u32) {
         let dx = self.pos.x - center.x;
         let dy = self.pos.y - center.y;
@@ -135,25 +143,30 @@ impl Seed {
         }
     }
 
+    #[expect(clippy::arithmetic_side_effects, reason = "coordinates and radius (64) fit comfortably in i32")]
     pub(super) fn nudge_from(&mut self, center: VirtualPos, radius: i32, virtual_height: i32) {
         let dx = self.pos.x - center.x;
         let dy = self.pos.y - center.y;
         let dist_sq = dx * dx + dy * dy;
         if dist_sq > 0 && dist_sq < radius * radius {
-            self.pos.x = (self.pos.x + dx.signum()).clamp(1, VIRTUAL_W - 1);
-            self.pos.y = (self.pos.y + dy.signum()).clamp(1, virtual_height.max(2) - 1);
+            self.pos.x = self.pos.x.saturating_add(dx.signum()).clamp(1, VIRTUAL_W.saturating_sub(1));
+            self.pos.y = self
+                .pos
+                .y
+                .saturating_add(dy.signum())
+                .clamp(1, virtual_height.max(2).saturating_sub(1));
         }
     }
 
     pub(super) fn advance(&mut self, virtual_height: i32) {
-        self.pos.x += self.vel.vx;
-        self.pos.y += self.vel.vy;
+        self.pos.x = self.pos.x.saturating_add(self.vel.vx);
+        self.pos.y = self.pos.y.saturating_add(self.vel.vy);
         if self.pos.x <= 0 || self.pos.x >= VIRTUAL_W {
-            self.vel.vx = -self.vel.vx;
+            self.vel.vx = self.vel.vx.saturating_neg();
             self.pos.x = self.pos.x.clamp(0, VIRTUAL_W);
         }
         if self.pos.y <= 0 || self.pos.y >= virtual_height {
-            self.vel.vy = -self.vel.vy;
+            self.vel.vy = self.vel.vy.saturating_neg();
             self.pos.y = self.pos.y.clamp(0, virtual_height);
         }
         self.vel.dampen();
@@ -188,16 +201,16 @@ impl SeedSet {
         self.items.get_mut(..self.len).unwrap_or(&mut [])
     }
 
-    pub(super) fn resize_count(&mut self, target: usize, rng: &mut Rng, virtual_height: i32) -> usize {
-        let clamped = target.clamp(MIN_SEEDS, MAX_SEEDS);
-        while self.len < clamped {
+    pub(super) fn resize_count(&mut self, target: SeedCount, rng: &mut Rng, virtual_height: i32) -> SeedCount {
+        let count = target.get();
+        while self.len < count {
             if let Some(slot) = self.items.get_mut(self.len) {
                 *slot = Seed::random(rng, virtual_height);
             }
-            self.len += 1;
+            self.len = self.len.saturating_add(1);
         }
-        self.len = clamped;
-        self.len
+        self.len = count;
+        target
     }
 
     /// Remove and return the seed at `index`, swapping the last element into place.
@@ -222,7 +235,7 @@ impl SeedSet {
             if let Some(slot) = self.items.get_mut(self.len) {
                 *slot = seed;
             }
-            self.len += 1;
+            self.len = self.len.saturating_add(1);
         }
     }
 

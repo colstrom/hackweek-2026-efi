@@ -15,6 +15,7 @@ use crate::input::PointerEvent;
 use crate::input::PointerTool;
 use crate::input::SimCommand;
 use crate::input::UiCommand;
+use crate::water::MID_WAVE_HEIGHT;
 use crate::water::WaterImpulse;
 use crate::water::WaterSim;
 
@@ -141,8 +142,10 @@ impl Session {
         let mut host_cmd = None;
 
         if self.pointer.wheel_delta() != 0 {
-            let sign = if self.invert_scroll { -2 } else { 2 };
-            let _ = self.water.adjust_seed_count(self.pointer.wheel_delta() as isize * sign);
+            let sign: isize = if self.invert_scroll { -2 } else { 2 };
+            let _ = self
+                .water
+                .adjust_seed_count((self.pointer.wheel_delta() as isize).saturating_mul(sign));
         }
         if self.pointer.middle_clicked() {
             host_cmd = self.handle_command(SimCommand::Reset.into());
@@ -213,7 +216,7 @@ impl Session {
         let wave_height = if self.tool == PointerTool::Boat {
             self.water.wave_height_at(vpos)
         } else {
-            32
+            MID_WAVE_HEIGHT
         };
 
         let hud_state = HudState {

@@ -1,6 +1,7 @@
 // src/input/pointer.rs
 
 use bitflags::bitflags;
+use bounded_integer::BoundedU16;
 
 use crate::geom::ScreenPos;
 use crate::geom::ScreenSize;
@@ -8,7 +9,13 @@ use crate::geom::Viewport;
 use crate::geom::VirtualDelta;
 use crate::geom::VirtualPos;
 
-const TABLET_AXIS_MAX: u64 = 32767;
+/// Clamped USB HID absolute tablet coordinate (`0..=32767`).
+pub(crate) type TabletAxis = BoundedU16<0, 32767>;
+
+/// Clamp a raw 16-bit HID axis report into the valid `0..=32767` tablet range.
+pub(crate) const fn clamp_tablet_axis(raw: u16) -> TabletAxis {
+    TabletAxis::new_saturating(raw)
+}
 
 bitflags! {
     /// Mouse/tablet button bitmask.
@@ -31,7 +38,7 @@ pub enum PointerEvent {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Pointer {
     visible: bool,
-    last_abs: Option<(u16, u16)>,
+    last_abs: Option<(TabletAxis, TabletAxis)>,
     pos: ScreenPos,
     prev_pos: ScreenPos,
     buttons: Buttons,
@@ -87,8 +94,10 @@ impl Pointer {
 
         let next_buttons = match event {
             PointerEvent::Absolute { x, y, buttons, wheel } => {
-                self.last_abs = Some((x, y));
-                self.pos = scale_absolute(x, y, screen);
+                let ax = clamp_tablet_axis(x);
+                let ay = clamp_tablet_axis(y);
+                self.last_abs = Some((ax, ay));
+                self.pos = scale_absolute(ax, ay, screen);
                 self.wheel_delta = self.wheel_delta.saturating_add(i32::from(wheel));
                 buttons
             }
@@ -122,8 +131,8 @@ impl Pointer {
         if !self.visible {
             return;
         }
-        if let Some((rx, ry)) = self.last_abs {
-            self.pos = scale_absolute(rx, ry, new_screen);
+        if let Some((ax, ay)) = self.last_abs {
+            self.pos = scale_absolute(ax, ay, new_screen);
         } else {
             let nx = self.pos.x.saturating_mul(new_screen.width()) / old_screen.width;
             let ny = self.pos.y.saturating_mul(new_screen.height()) / old_screen.height;
@@ -146,21 +155,12 @@ impl Pointer {
     }
 }
 
-const fn scale_absolute(raw_x: u16, raw_y: u16, screen: ScreenSize) -> ScreenPos {
-    let rx = if raw_x as u64 > TABLET_AXIS_MAX {
-        TABLET_AXIS_MAX
-    } else {
-        raw_x as u64
-    };
-    let ry = if raw_y as u64 > TABLET_AXIS_MAX {
-        TABLET_AXIS_MAX
-    } else {
-        raw_y as u64
-    };
+const fn scale_absolute(ax: TabletAxis, ay: TabletAxis, screen: ScreenSize) -> ScreenPos {
+    let axis_max = TabletAxis::MAX.get() as u64;
     let max_x = (screen.width() as u64).saturating_sub(1);
     let max_y = (screen.height() as u64).saturating_sub(1);
-    let px = (rx.saturating_mul(max_x) / TABLET_AXIS_MAX) as usize;
-    let py = (ry.saturating_mul(max_y) / TABLET_AXIS_MAX) as usize;
+    let px = ((ax.get() as u64).saturating_mul(max_x) / axis_max) as usize;
+    let py = ((ay.get() as u64).saturating_mul(max_y) / axis_max) as usize;
     ScreenPos::new(px, py)
 }
 

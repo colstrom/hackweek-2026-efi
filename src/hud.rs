@@ -25,6 +25,8 @@ use crate::gfx::Pixel;
 use crate::input::PointerTool;
 use crate::stack_buf::StackBuf;
 use crate::water::Palette;
+use crate::water::SeedCount;
+use crate::water::WaveSpeed;
 
 /// Frame telemetry and simulation snapshot rendered by the HUD overlay.
 #[derive(Debug)]
@@ -33,8 +35,8 @@ pub struct HudState<'a> {
     pub target_fps: Option<u64>,
     pub work_tenths_ms: u32,
     pub paused: bool,
-    pub speed: i32,
-    pub seeds: usize,
+    pub speed: WaveSpeed,
+    pub seeds: SeedCount,
     pub palette: Palette,
     pub lights_on: bool,
     pub rave: bool,
@@ -123,8 +125,8 @@ pub fn render(canvas: &mut Canvas<'_>, state: &HudState<'_>) {
         state.work_tenths_ms / 10,
         state.work_tenths_ms % 10,
         status,
-        state.speed,
-        state.seeds,
+        state.speed.get(),
+        state.seeds.get(),
         lights,
         state.tool.badge(),
     );

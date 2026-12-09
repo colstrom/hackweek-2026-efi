@@ -6,10 +6,14 @@ mod ripple;
 mod seed;
 mod web;
 
+use bounded_integer::BoundedI32;
+pub use caustics::MID_WAVE_HEIGHT;
+pub use caustics::WaveHeight;
 pub use palette::Palette;
 use ripple::RipplePool;
 use seed::Rng;
 use seed::Seed;
+pub use seed::SeedCount;
 use seed::SeedSet;
 use strum::VariantArray;
 
@@ -19,6 +23,10 @@ use crate::geom::Viewport;
 use crate::geom::VirtualDelta;
 use crate::geom::VirtualPos;
 
+/// Wave animation speed multiplier bounded to `0..=8`.
+pub type WaveSpeed = BoundedI32<0, 8>;
+
+const DEFAULT_SPEED: WaveSpeed = WaveSpeed::const_new::<1>();
 const SHOCKWAVE_RADIUS: i32 = 220;
 const SHOCKWAVE_SHIFT: u32 = 4;
 const HOVER_WAKE_RADIUS: i32 = 64;
@@ -62,7 +70,7 @@ pub struct WaterSim {
     palette: Palette,
     lights_on: bool,
     paused: bool,
-    speed: i32,
+    speed: WaveSpeed,
     tick: i32,
     rave_phase: u8,
     rng: Rng,
@@ -85,7 +93,7 @@ impl WaterSim {
             palette: Palette::default(),
             lights_on: true,
             paused: false,
-            speed: 1,
+            speed: DEFAULT_SPEED,
             tick: 0,
             rave_phase: 0,
             rng,
@@ -103,12 +111,12 @@ impl WaterSim {
         self.paused = !self.paused;
     }
 
-    pub const fn speed(&self) -> i32 {
+    pub const fn speed(&self) -> WaveSpeed {
         self.speed
     }
 
-    pub fn adjust_speed(&mut self, delta: i32) {
-        self.speed = (self.speed + delta).clamp(0, 8);
+    pub const fn adjust_speed(&mut self, delta: i32) {
+        self.speed = WaveSpeed::new_saturating(self.speed.get().saturating_add(delta));
     }
 
     #[must_use = "returns the newly active shader mode for callers inspecting state transitions"]
@@ -117,14 +125,15 @@ impl WaterSim {
         self.mode
     }
 
-    pub const fn seed_count(&self) -> usize {
-        self.seeds.len() + if self.grabbed.is_some() { 1 } else { 0 }
+    pub const fn seed_count(&self) -> SeedCount {
+        let total = self.seeds.len().saturating_add(if self.grabbed.is_some() { 1 } else { 0 });
+        SeedCount::new_saturating(total)
     }
 
     #[must_use = "returns the clamped active seed count after resizing"]
-    pub fn adjust_seed_count(&mut self, delta: isize) -> usize {
+    pub fn adjust_seed_count(&mut self, delta: isize) -> SeedCount {
         self.release_grabbed(VirtualDelta::default());
-        let target = self.seeds.len().saturating_add_signed(delta);
+        let target = SeedCount::new_saturating(self.seeds.len().saturating_add_signed(delta));
         self.seeds.resize_count(target, &mut self.rng, self.viewport.virtual_height())
     }
 
@@ -145,6 +154,10 @@ impl WaterSim {
         }
     }
 
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "jitter offset (-4..=4) and VIRTUAL_W bounds cannot overflow"
+    )]
     fn spawn_seed(&mut self, pos: VirtualPos) {
         let r = self.rng.next_u32();
         let jx = ((r >> 8) % 9) as i32 - 4;
@@ -152,7 +165,7 @@ impl WaterSim {
         let x = (pos.x + jx).clamp(1, VIRTUAL_W - 1);
         let y = (pos.y + jy).clamp(1, self.viewport.virtual_height().max(2) - 1);
         let seed = Seed::at(VirtualPos::new(x, y), &mut self.rng);
-        if self.grabbed.is_some() && self.seed_count() >= seed::MAX_SEEDS {
+        if self.grabbed.is_some() && self.seed_count().get() >= seed::MAX_SEEDS {
             let _ = self.seeds.swap_remove(0);
         }
         self.seeds.push_or_replace_oldest(seed);
@@ -212,7 +225,7 @@ impl WaterSim {
     pub fn reset(&mut self) {
         self.lights_on = true;
         self.paused = false;
-        self.speed = 1;
+        self.speed = DEFAULT_SPEED;
         self.rave_phase = 0;
         self.grabbed = None;
         self.ripples.clear();
@@ -271,7 +284,7 @@ impl WaterSim {
                 s.advance(vh);
             }
             self.ripples.step();
-            self.tick = self.tick.wrapping_add(self.speed);
+            self.tick = self.tick.wrapping_add(self.speed.get());
             true
         };
 
@@ -293,7 +306,7 @@ impl WaterSim {
         let new_vh = i64::from(new_viewport.virtual_height());
         let old_vh = i64::from(self.viewport.virtual_height().max(1));
         for s in self.seeds.as_mut_slice().iter_mut().chain(self.grabbed.iter_mut()) {
-            s.pos.y = ((i64::from(s.pos.y) * new_vh) / old_vh).clamp(0, new_vh) as i32;
+            s.pos.y = (i64::from(s.pos.y).saturating_mul(new_vh) / old_vh).clamp(0, new_vh) as i32;
         }
         self.viewport = new_viewport;
         self.step = (new_viewport.screen().width() / VIRTUAL_WIDTH).clamp(2, 4);
@@ -308,9 +321,9 @@ mod tests {
     #[test]
     fn seed_count_clamps_to_bounds() {
         let mut sim = WaterSim::new(Viewport::new(ScreenSize::new_clamped(800, 600)));
-        assert_eq!(sim.seed_count(), 24);
-        assert_eq!(sim.adjust_seed_count(100), 64);
-        assert_eq!(sim.adjust_seed_count(-100), 4);
+        assert_eq!(sim.seed_count().get(), 24);
+        assert_eq!(sim.adjust_seed_count(100).get(), 64);
+        assert_eq!(sim.adjust_seed_count(-100).get(), 4);
     }
 
     #[test]
@@ -343,18 +356,18 @@ mod tests {
     #[test]
     fn grab_and_spawn_preserve_total_seed_count_and_drag_state() {
         let mut sim = WaterSim::new(Viewport::new(ScreenSize::new_clamped(800, 600)));
-        let initial = sim.seed_count();
+        let initial = sim.seed_count().get();
 
         sim.apply_impulse(WaterImpulse::Grab(VirtualPos::new(400, 300)));
         assert!(sim.is_grabbing());
-        assert_eq!(sim.seed_count(), initial);
+        assert_eq!(sim.seed_count().get(), initial);
 
         sim.apply_impulse(WaterImpulse::DropSeed(VirtualPos::new(100, 100)));
         assert!(sim.is_grabbing());
-        assert_eq!(sim.seed_count(), initial + 1);
+        assert_eq!(sim.seed_count().get(), initial + 1);
 
         sim.apply_impulse(WaterImpulse::Release(VirtualDelta::new(6, -4)));
         assert!(!sim.is_grabbing());
-        assert_eq!(sim.seed_count(), initial + 1);
+        assert_eq!(sim.seed_count().get(), initial + 1);
     }
 }
