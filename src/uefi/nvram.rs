@@ -1,5 +1,7 @@
 // src/uefi/nvram.rs
 
+use core::mem::size_of;
+
 use bytemuck::Pod;
 use bytemuck::Zeroable;
 use hackweek_2026_efi::geom::ScreenSize;
@@ -35,7 +37,7 @@ pub(crate) fn disable_boot_timeout() {
 
 /// Load the previously saved screen resolution from UEFI NVRAM, if present.
 pub(crate) fn load_resolution() -> Option<ScreenSize> {
-    let mut buf = [0u8; core::mem::size_of::<SavedResolution>()];
+    let mut buf = [0u8; size_of::<SavedResolution>()];
     let (data, _) = runtime::get_variable(cstr16!("PreferredResolution"), &APP_VENDOR, &mut buf).ok()?;
     let saved: &SavedResolution = bytemuck::try_from_bytes(data).ok()?;
     (saved.width > 0 && saved.height > 0).then(|| ScreenSize::new(saved.width as usize, saved.height as usize))
@@ -52,7 +54,7 @@ pub(crate) fn save_resolution(size: ScreenSize) {
 
 /// Load whether scroll-wheel polarity is inverted from UEFI NVRAM (defaults to `false`).
 pub(crate) fn load_invert_scroll() -> bool {
-    let mut buf = [0u8; core::mem::size_of::<SavedInvertScroll>()];
+    let mut buf = [0u8; size_of::<SavedInvertScroll>()];
     runtime::get_variable(cstr16!("InvertScroll"), &APP_VENDOR, &mut buf)
         .ok()
         .and_then(|(data, _)| bytemuck::try_from_bytes::<SavedInvertScroll>(data).ok())
