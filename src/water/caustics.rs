@@ -4,12 +4,10 @@ use super::ShaderMode;
 use super::WaterSim;
 use super::web;
 use crate::geom::Rect;
-use crate::geom::VIRTUAL_WIDTH;
+use crate::geom::VIRTUAL_W;
 use crate::geom::VirtualPos;
 use crate::gfx::Canvas;
 use crate::gfx::Pixel;
-
-const VIRTUAL_W: i32 = VIRTUAL_WIDTH as i32;
 
 impl WaterSim {
     /// Sample the local wave height (`0..=63`) at `pos`.

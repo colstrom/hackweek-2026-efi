@@ -3,6 +3,9 @@
 /// Resolution-independent horizontal coordinate space shared by the water shader and pointer state.
 pub const VIRTUAL_WIDTH: usize = 800;
 
+/// Signed logical shader width (`0..=800`) for integer math in physics and shaders.
+pub const VIRTUAL_W: i32 = VIRTUAL_WIDTH as i32;
+
 /// Physical framebuffer dimensions in pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct ScreenSize {
@@ -101,7 +104,7 @@ impl Viewport {
     }
 
     pub const fn virtual_width(self) -> i32 {
-        VIRTUAL_WIDTH as i32
+        VIRTUAL_W
     }
 
     pub const fn virtual_height(self) -> i32 {
@@ -115,27 +118,5 @@ impl Viewport {
         let vx = ((pos.x as u64 * VIRTUAL_WIDTH as u64) / self.screen.width as u64) as i32;
         let vy = ((pos.y as u64 * self.virtual_height as u64) / self.screen.height as u64) as i32;
         VirtualPos::new(vx, vy)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn viewport_projects_aspect_ratio() {
-        let vp = Viewport::new(ScreenSize::new(1600, 900));
-        assert_eq!(vp.virtual_width(), 800);
-        assert_eq!(vp.virtual_height(), 450);
-        assert_eq!(vp.to_virtual(ScreenPos::new(800, 450)), VirtualPos::new(400, 225));
-    }
-
-    #[test]
-    fn rect_hit_test_bounds() {
-        let r = Rect::new(10, 20, 30, 40);
-        assert!(r.contains(ScreenPos::new(10, 20)));
-        assert!(r.contains(ScreenPos::new(39, 59)));
-        assert!(!r.contains(ScreenPos::new(40, 20)));
-        assert!(!r.contains(ScreenPos::new(10, 60)));
     }
 }

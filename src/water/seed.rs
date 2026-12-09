@@ -1,10 +1,9 @@
 // src/water/seed.rs
 
-use crate::geom::VIRTUAL_WIDTH;
+use crate::geom::VIRTUAL_W;
 use crate::geom::VirtualDelta;
 use crate::geom::VirtualPos;
 
-const VIRTUAL_W: i32 = VIRTUAL_WIDTH as i32;
 pub(super) const DEFAULT_SEEDS: usize = 24;
 pub(super) const MIN_SEEDS: usize = 4;
 pub(super) const MAX_SEEDS: usize = 64;
@@ -155,13 +154,16 @@ impl SeedSet {
         self.len
     }
 
-    pub(super) fn push_or_replace_oldest(&mut self, seed: Seed) {
+    /// Insert `seed`, returning `true` if the buffer was full and shifted existing indices down.
+    pub(super) fn push_or_replace_oldest(&mut self, seed: Seed) -> bool {
         if self.len >= MAX_SEEDS {
             self.items.copy_within(1..MAX_SEEDS, 0);
             self.items[MAX_SEEDS - 1] = seed;
+            true
         } else {
             self.items[self.len] = seed;
             self.len += 1;
+            false
         }
     }
 

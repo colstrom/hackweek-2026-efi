@@ -13,12 +13,11 @@ use seed::Seed;
 use seed::SeedSet;
 use strum::VariantArray;
 
+use crate::geom::VIRTUAL_W;
 use crate::geom::VIRTUAL_WIDTH;
 use crate::geom::Viewport;
 use crate::geom::VirtualDelta;
 use crate::geom::VirtualPos;
-
-const VIRTUAL_W: i32 = VIRTUAL_WIDTH as i32;
 
 /// Active water rendering mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, VariantArray)]
@@ -46,6 +45,7 @@ pub struct WaterSim {
     paused: bool,
     speed: i32,
     tick: i32,
+    rave_phase: u8,
     rng: Rng,
     seeds: SeedSet,
     grabbed: Option<usize>,
@@ -68,6 +68,7 @@ impl WaterSim {
             paused: false,
             speed: 1,
             tick: 0,
+            rave_phase: 0,
             rng,
             seeds,
             grabbed: None,
@@ -112,8 +113,9 @@ impl WaterSim {
         let jy = ((r >> 16) % 9) as i32 - 4;
         let x = (pos.x + jx).clamp(1, VIRTUAL_W - 1);
         let y = (pos.y + jy).clamp(1, self.viewport.virtual_height().max(2) - 1);
-        self.grabbed = None;
-        self.seeds.push_or_replace_oldest(Seed::at(VirtualPos::new(x, y), &mut self.rng));
+        if self.seeds.push_or_replace_oldest(Seed::at(VirtualPos::new(x, y), &mut self.rng)) {
+            self.grabbed = None;
+        }
     }
 
     pub const fn is_grabbing(&self) -> bool {
@@ -175,6 +177,7 @@ impl WaterSim {
         self.lights_on = true;
         self.paused = false;
         self.speed = 1;
+        self.rave_phase = 0;
         self.grabbed = None;
         self.ripples.clear();
         self.seeds.reset(&mut self.rng, self.viewport.virtual_height());
@@ -237,9 +240,14 @@ impl WaterSim {
             true
         };
 
-        if rave && (self.tick & 7) == 0 {
-            self.rave_pulse();
-            dirty = true;
+        if rave {
+            self.rave_phase = self.rave_phase.wrapping_add(1);
+            if (self.rave_phase & 7) == 0 {
+                self.rave_pulse();
+                dirty = true;
+            }
+        } else {
+            self.rave_phase = 0;
         }
         dirty
     }
@@ -281,5 +289,30 @@ mod tests {
             sim.advance(false);
         }
         assert!(!sim.advance(false));
+    }
+
+    #[test]
+    fn rave_strobes_every_eight_frames_even_when_paused() {
+        let mut sim = WaterSim::new(Viewport::new(ScreenSize::new(800, 600)));
+        sim.toggle_pause();
+        for frame in 1..=8 {
+            let dirty = sim.advance(true);
+            assert_eq!(dirty, frame == 8);
+        }
+    }
+
+    #[test]
+    fn spawn_seed_preserves_grab_until_buffer_shifts() {
+        let mut sim = WaterSim::new(Viewport::new(ScreenSize::new(800, 600)));
+        sim.grab_nearest_seed(VirtualPos::new(400, 300));
+        assert!(sim.is_grabbing());
+
+        sim.spawn_seed(VirtualPos::new(100, 100));
+        assert!(sim.is_grabbing());
+
+        sim.adjust_seed_count(64);
+        sim.grab_nearest_seed(VirtualPos::new(400, 300));
+        sim.spawn_seed(VirtualPos::new(100, 100));
+        assert!(!sim.is_grabbing());
     }
 }

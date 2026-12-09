@@ -1,9 +1,8 @@
 // src/water/ripple.rs
 
-use crate::geom::VIRTUAL_WIDTH;
+use crate::geom::VIRTUAL_W;
 use crate::geom::VirtualPos;
 
-const VIRTUAL_W: i32 = VIRTUAL_WIDTH as i32;
 const MAX_RIPPLES: usize = 8;
 
 /// Expanding circular wavefront in virtual shader coordinates.
