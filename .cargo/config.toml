@@ -65,6 +65,9 @@ intense = [
   # Catch float expression patterns that compile to slower instructions.
   "-W", "clippy::suboptimal_flops",
 
+  # Ignore transitive host proc-macro crate version splits (e.g., syn 2 vs 3).
+  "-A", "clippy::multiple_crate_versions",
+
   # Keep complex shader/state-machine functions readable without forcing
   # artificial helper splits just to satisfy a line-count metric.
   "-A", "clippy::cognitive_complexity",
@@ -80,6 +83,7 @@ intense-aarch64 = [
   "-W", "clippy::expect_used",
   "-W", "clippy::missing_const_for_fn",
   "-W", "clippy::undocumented_unsafe_blocks",
+  "-A", "clippy::multiple_crate_versions",
 ]
 
 intense-x86_64 = [
@@ -91,4 +95,5 @@ intense-x86_64 = [
   "-W", "clippy::expect_used",
   "-W", "clippy::missing_const_for_fn",
   "-W", "clippy::undocumented_unsafe_blocks",
+  "-A", "clippy::multiple_crate_versions",
 ]
