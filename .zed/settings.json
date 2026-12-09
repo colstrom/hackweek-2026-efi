@@ -1,0 +1,13 @@
+{
+  // Always use nightly rustfmt for import grouping/granularity on save,
+  // even when `rust-toolchain.toml` pins a stable compiler for builds.
+  "lsp": {
+    "rust-analyzer": {
+      "initialization_options": {
+        "rustfmt": {
+          "extraArgs": ["+nightly"],
+        },
+      },
+    },
+  },
+}

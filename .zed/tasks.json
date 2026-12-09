@@ -1,0 +1,17 @@
+[
+  {
+    "label": "Run UEFI (aarch64)",
+    "command": "just run-aarch64",
+    "reveal": "always",
+  },
+  {
+    "label": "Run UEFI (x86_64)",
+    "command": "just run-x86_64",
+    "reveal": "always",
+  },
+  {
+    "label": "Clippy: Intense Audit",
+    "command": "cargo intense",
+    "reveal": "always",
+  },
+]
