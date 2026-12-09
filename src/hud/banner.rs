@@ -6,14 +6,17 @@ use crate::geom::Rect;
 use crate::geom::ScreenPos;
 use crate::geom::ScreenSize;
 use crate::gfx::ui_scale;
-use crate::input::Action;
+use crate::input::HostCommand;
+use crate::input::InputCommand;
+use crate::input::SimCommand;
+use crate::input::UiCommand;
 
 pub(super) const TOP_RIGHT_TEXT: &str = "[?]";
 
 #[derive(Clone, Copy)]
 struct TopSegmentSpec {
     cols: usize,
-    actions: Option<(Action, Option<Action>)>,
+    commands: Option<(InputCommand, Option<InputCommand>)>,
 }
 
 const SEP_COLS: usize = 3; // " | "
@@ -22,35 +25,38 @@ const SEP_COLS: usize = 3; // " | "
 const TOP_SEGMENTS: [TopSegmentSpec; 6] = [
     TopSegmentSpec {
         cols: 10, // "{:>3}/{:<3}FPS"
-        actions: Some((Action::CycleFrameCap, None)),
+        commands: Some((InputCommand::Host(HostCommand::CycleFrameCap), None)),
     },
     TopSegmentSpec {
         cols: 9, // " ({:>2}.{}MS)"
-        actions: None,
+        commands: None,
     },
     TopSegmentSpec {
         cols: 6, // "PAUSED" / "ACTIVE"
-        actions: Some((Action::TogglePause, None)),
+        commands: Some((InputCommand::Sim(SimCommand::TogglePause), None)),
     },
     TopSegmentSpec {
         cols: 15, // "SPD:{} | SEEDS:{:>2}"
-        actions: None,
+        commands: None,
     },
     TopSegmentSpec {
         cols: 10, // "LIGHTS:ON " / "LIGHTS:OFF" / "LIGHT:RAVE"
-        actions: Some((Action::ToggleLights, Some(Action::ToggleRave))),
+        commands: Some((
+            InputCommand::Ui(UiCommand::ToggleLights),
+            Some(InputCommand::Ui(UiCommand::ToggleRave)),
+        )),
     },
     TopSegmentSpec {
         cols: 8, // "LMB:GRAB" / "LMB:DROP" / "LMB:BOAT"
-        actions: Some((Action::TogglePointerMode, None)),
+        commands: Some((InputCommand::Ui(UiCommand::CycleTool), None)),
     },
 ];
 
 #[derive(Clone, Copy)]
 pub(super) struct TopBadge {
     pub(super) rect: Rect,
-    pub(super) left_action: Action,
-    pub(super) right_action: Option<Action>,
+    pub(super) left_cmd: InputCommand,
+    pub(super) right_cmd: Option<InputCommand>,
 }
 
 /// Single-source-of-truth geometry for interactive targets on the top status bar.
@@ -68,8 +74,8 @@ impl TopBarLayout {
 
         let placeholder = TopBadge {
             rect: Rect::new(0, 0, 0, 0),
-            left_action: Action::Quit,
-            right_action: None,
+            left_cmd: InputCommand::Host(HostCommand::Quit),
+            right_cmd: None,
         };
         let mut badges = [placeholder; 4];
         let mut badge_idx = 0;
@@ -78,11 +84,11 @@ impl TopBarLayout {
 
         while seg_idx < TOP_SEGMENTS.len() {
             let seg = TOP_SEGMENTS[seg_idx];
-            if let Some((left_action, right_action)) = seg.actions {
+            if let Some((left_cmd, right_cmd)) = seg.commands {
                 badges[badge_idx] = TopBadge {
                     rect: Rect::new(pad + col * char_w, 0, seg.cols * char_w, box_h),
-                    left_action,
-                    right_action,
+                    left_cmd,
+                    right_cmd,
                 };
                 badge_idx += 1;
             }
@@ -105,16 +111,16 @@ impl TopBarLayout {
 }
 
 /// Hit-test interactive badges on the top-left and top-right HUD pills.
-pub fn hit_test_top_banner(screen: ScreenSize, pos: ScreenPos, right_click: bool) -> Option<Action> {
+pub fn hit_test_top_banner(screen: ScreenSize, pos: ScreenPos, right_click: bool) -> Option<InputCommand> {
     let layout = TopBarLayout::compute(screen);
     if let Some(help) = layout.help_rect
         && help.contains(pos)
     {
-        return (!right_click).then_some(Action::ToggleHelp);
+        return (!right_click).then_some(InputCommand::Ui(UiCommand::ToggleHelp));
     }
     for badge in &layout.badges {
         if badge.rect.contains(pos) {
-            return if right_click { badge.right_action } else { Some(badge.left_action) };
+            return if right_click { badge.right_cmd } else { Some(badge.left_cmd) };
         }
     }
     None

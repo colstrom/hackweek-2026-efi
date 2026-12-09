@@ -1,49 +1,52 @@
 // src/uefi/keyboard.rs
 
-use hackweek_2026_efi::input::Action;
+use hackweek_2026_efi::input::HostCommand;
+use hackweek_2026_efi::input::InputCommand;
+use hackweek_2026_efi::input::SimCommand;
+use hackweek_2026_efi::input::UiCommand;
 use hackweek_2026_efi::water::Palette;
 use uefi::proto::console::text::Key;
 use uefi::proto::console::text::ScanCode;
 use uefi::system;
 
-fn map_key(key: Key) -> Option<Action> {
+fn map_key(key: Key) -> Option<InputCommand> {
     match key {
-        Key::Special(ScanCode::ESCAPE) => Some(Action::Escape),
+        Key::Special(ScanCode::ESCAPE) => Some(UiCommand::Escape.into()),
         Key::Printable(c) => match char::from(c) {
-            'q' | 'Q' => Some(Action::Quit),
-            'r' | 'R' => Some(Action::Reset),
-            ' ' => Some(Action::TogglePause),
-            'h' | 'H' => Some(Action::ToggleHud),
-            '?' | '/' => Some(Action::ToggleHelp),
-            'm' | 'M' => Some(Action::ToggleShaderMode),
-            'g' | 'G' => Some(Action::TogglePointerMode),
-            'l' => Some(Action::ToggleLights),
-            'L' => Some(Action::ToggleRave),
-            'i' | 'I' => Some(Action::ToggleInvertScroll),
-            'f' | 'F' => Some(Action::CycleFrameCap),
-            '+' | '=' => Some(Action::AdjustSpeed(1)),
-            '-' => Some(Action::AdjustSpeed(-1)),
-            ']' => Some(Action::StepMode(1)),
-            '[' => Some(Action::StepMode(-1)),
-            '1' => Some(Action::SetPalette(Palette::Ocean)),
-            '2' => Some(Action::SetPalette(Palette::Lava)),
-            '3' => Some(Action::SetPalette(Palette::Emerald)),
-            '4' => Some(Action::SetPalette(Palette::Monochrome)),
-            'p' | 'P' => Some(Action::CyclePalette),
-            ',' | '<' => Some(Action::AdjustSeeds(-4)),
-            '.' | '>' => Some(Action::AdjustSeeds(4)),
+            'q' | 'Q' => Some(HostCommand::Quit.into()),
+            'r' | 'R' => Some(SimCommand::Reset.into()),
+            ' ' => Some(SimCommand::TogglePause.into()),
+            'h' | 'H' => Some(UiCommand::ToggleHud.into()),
+            '?' | '/' => Some(UiCommand::ToggleHelp.into()),
+            'm' | 'M' => Some(SimCommand::ToggleShaderMode.into()),
+            'g' | 'G' => Some(UiCommand::CycleTool.into()),
+            'l' => Some(UiCommand::ToggleLights.into()),
+            'L' => Some(UiCommand::ToggleRave.into()),
+            'i' | 'I' => Some(UiCommand::ToggleInvertScroll.into()),
+            'f' | 'F' => Some(HostCommand::CycleFrameCap.into()),
+            '+' | '=' => Some(SimCommand::AdjustSpeed(1).into()),
+            '-' => Some(SimCommand::AdjustSpeed(-1).into()),
+            ']' => Some(HostCommand::StepResolution(1).into()),
+            '[' => Some(HostCommand::StepResolution(-1).into()),
+            '1' => Some(SimCommand::SetPalette(Palette::Ocean).into()),
+            '2' => Some(SimCommand::SetPalette(Palette::Lava).into()),
+            '3' => Some(SimCommand::SetPalette(Palette::Emerald).into()),
+            '4' => Some(SimCommand::SetPalette(Palette::Monochrome).into()),
+            'p' | 'P' => Some(SimCommand::CyclePalette.into()),
+            ',' | '<' => Some(SimCommand::AdjustSeeds(-4).into()),
+            '.' | '>' => Some(SimCommand::AdjustSeeds(4).into()),
             _ => None,
         },
         _ => None,
     }
 }
 
-/// Drain all pending keystrokes from UEFI `SimpleTextInput` and emit semantic `Action`s.
-pub(crate) fn poll(mut on_action: impl FnMut(Action)) {
+/// Drain all pending keystrokes from UEFI `SimpleTextInput` and emit semantic `InputCommand`s.
+pub(crate) fn poll(mut on_command: impl FnMut(InputCommand)) {
     system::with_stdin(|stdin| {
         while let Ok(Some(key)) = stdin.read_key() {
-            if let Some(action) = map_key(key) {
-                on_action(action);
+            if let Some(cmd) = map_key(key) {
+                on_command(cmd);
             }
         }
     });

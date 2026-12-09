@@ -136,7 +136,10 @@ mod tests {
     use crate::geom::ScreenSize;
     use crate::hud::banner::TopBarLayout;
     use crate::hud::hit_test_swatch;
-    use crate::input::Action;
+    use crate::input::HostCommand;
+    use crate::input::InputCommand;
+    use crate::input::SimCommand;
+    use crate::input::UiCommand;
     use crate::water::Palette;
 
     #[test]
@@ -145,31 +148,23 @@ mod tests {
         let layout = TopBarLayout::compute(screen);
 
         let center = |r: Rect| ScreenPos::new(r.x + r.width / 2, r.y + r.height / 2);
-        let badge_rect = |action: Action| layout.badges.iter().find(|b| b.left_action == action).unwrap().rect;
+        let badge_rect = |cmd: InputCommand| layout.badges.iter().find(|b| b.left_cmd == cmd).unwrap().rect;
 
-        assert_eq!(
-            hit_test_top_banner(screen, center(badge_rect(Action::CycleFrameCap)), false),
-            Some(Action::CycleFrameCap)
-        );
-        assert_eq!(
-            hit_test_top_banner(screen, center(badge_rect(Action::TogglePause)), false),
-            Some(Action::TogglePause)
-        );
-        assert_eq!(
-            hit_test_top_banner(screen, center(badge_rect(Action::ToggleLights)), false),
-            Some(Action::ToggleLights)
-        );
-        assert_eq!(
-            hit_test_top_banner(screen, center(badge_rect(Action::ToggleLights)), true),
-            Some(Action::ToggleRave)
-        );
-        assert_eq!(
-            hit_test_top_banner(screen, center(badge_rect(Action::TogglePointerMode)), false),
-            Some(Action::TogglePointerMode)
-        );
+        let fps_cmd = InputCommand::Host(HostCommand::CycleFrameCap);
+        let pause_cmd = InputCommand::Sim(SimCommand::TogglePause);
+        let lights_cmd = InputCommand::Ui(UiCommand::ToggleLights);
+        let rave_cmd = InputCommand::Ui(UiCommand::ToggleRave);
+        let tool_cmd = InputCommand::Ui(UiCommand::CycleTool);
+        let help_cmd = InputCommand::Ui(UiCommand::ToggleHelp);
+
+        assert_eq!(hit_test_top_banner(screen, center(badge_rect(fps_cmd)), false), Some(fps_cmd));
+        assert_eq!(hit_test_top_banner(screen, center(badge_rect(pause_cmd)), false), Some(pause_cmd));
+        assert_eq!(hit_test_top_banner(screen, center(badge_rect(lights_cmd)), false), Some(lights_cmd));
+        assert_eq!(hit_test_top_banner(screen, center(badge_rect(lights_cmd)), true), Some(rave_cmd));
+        assert_eq!(hit_test_top_banner(screen, center(badge_rect(tool_cmd)), false), Some(tool_cmd));
         assert_eq!(
             hit_test_top_banner(screen, center(layout.help_rect.unwrap()), false),
-            Some(Action::ToggleHelp)
+            Some(help_cmd)
         );
     }
 
