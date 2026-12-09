@@ -24,6 +24,16 @@ check:
     cargo check --bin "{{ PACKAGE_NAME }}" --target aarch64-unknown-uefi
     cargo check --bin "{{ PACKAGE_NAME }}" --target x86_64-unknown-uefi
 
+lint:
+    cargo clippy --lib --tests -- -D warnings
+    cargo clippy --bin "{{ PACKAGE_NAME }}" --target aarch64-unknown-uefi -- -D warnings
+    cargo clippy --bin "{{ PACKAGE_NAME }}" --target x86_64-unknown-uefi -- -D warnings
+
+lint-intense:
+    cargo intense
+    cargo intense-aarch64
+    cargo intense-x86_64
+
 format:
     cargo +nightly fmt
 

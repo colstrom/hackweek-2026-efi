@@ -1,0 +1,8 @@
+# ==============================================================================
+# Clippy Behavioral Thresholds
+# ==============================================================================
+
+# Allow `.unwrap()` and `.expect()` inside `#[cfg(test)]` modules so unit tests
+# stay concise while production `#![no_std]` code remains panic-checked.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

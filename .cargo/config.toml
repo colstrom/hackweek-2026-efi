@@ -1,0 +1,94 @@
+# .cargo/config.toml
+
+# ==============================================================================
+# Project Build & Target Context
+#
+# Architecture split:
+#   - `cargo test --lib` runs on the host (x86_64/aarch64) to test the
+#     platform-agnostic, zero-allocation `#![no_std]` core (`src/lib.rs`).
+#   - The binary (`src/main.rs` + `src/uefi/*`) targets bare-metal UEFI
+#     (`aarch64-unknown-uefi` and `x86_64-unknown-uefi`) and runs in QEMU.
+# ==============================================================================
+
+[target.aarch64-unknown-uefi]
+# Hints to tools/AIs that this target is bare-metal UEFI firmware, not Linux/macOS.
+rustflags = []
+
+[target.x86_64-unknown-uefi]
+rustflags = []
+
+# ==============================================================================
+# Cargo Aliases: "Intense Audit Mode"
+#
+# Why a separate alias instead of putting these in `Cargo.toml`?
+#   1. Keeps `cargo check` and `rust-analyzer` fast and low-noise while coding.
+#   2. Passes `-W` / `-A` flags directly to `clippy-driver` without altering
+#      `[build] rustflags`, so it never invalidates your incremental build cache.
+#   3. Lets you run a strict pre-release / hardening pass on demand.
+# ==============================================================================
+
+[alias]
+# Audit the platform-agnostic `#![no_std]` core library + host unit tests
+intense = [
+  "clippy",
+  "--lib",
+  "--tests",
+  "--",
+  # Experimental/incubating lints: catches subtle performance and simplification
+  # opportunities, though occasional false positives are expected.
+  "-W", "clippy::nursery",
+
+  # Even `.expect()` is flagged in intense mode to audit every remaining panic
+  # site in core logic.
+  "-W", "clippy::expect_used",
+
+  # Flag direct `slice[i]` indexing so you can verify bounds checks cannot panic
+  # on unexpected screen resolutions, empty buffers, or malformed input.
+  "-W", "clippy::indexing_slicing",
+
+  # Flag unchecked `+`, `-`, `*`, `/` that could overflow in debug builds or
+  # divide by zero on degenerate inputs (e.g., 0x0 viewport).
+  "-W", "clippy::arithmetic_side_effects",
+
+  # Re-enable cast checks during hardening passes to spot accidental truncation
+  # or sign loss in newly written math.
+  "-W", "clippy::cast_possible_truncation",
+  "-W", "clippy::cast_sign_loss",
+
+  # Push pure functions into `const fn` so lookup tables and geometry helpers
+  # can be evaluated at compile time (ideal for `#![no_std]` and WASM size).
+  "-W", "clippy::missing_const_for_fn",
+
+  # Catch large structs passed by value when a shared reference avoids copies.
+  "-W", "clippy::needless_pass_by_value",
+
+  # Catch float expression patterns that compile to slower instructions.
+  "-W", "clippy::suboptimal_flops",
+
+  # Keep complex shader/state-machine functions readable without forcing
+  # artificial helper splits just to satisfy a line-count metric.
+  "-A", "clippy::cognitive_complexity",
+]
+
+# Audit the bare-metal UEFI targets (checks `src/main.rs` and `src/uefi/*`)
+intense-aarch64 = [
+  "clippy",
+  "--bin", "hackweek-2026-efi",
+  "--target", "aarch64-unknown-uefi",
+  "--",
+  "-W", "clippy::nursery",
+  "-W", "clippy::expect_used",
+  "-W", "clippy::missing_const_for_fn",
+  "-W", "clippy::undocumented_unsafe_blocks",
+]
+
+intense-x86_64 = [
+  "clippy",
+  "--bin", "hackweek-2026-efi",
+  "--target", "x86_64-unknown-uefi",
+  "--",
+  "-W", "clippy::nursery",
+  "-W", "clippy::expect_used",
+  "-W", "clippy::missing_const_for_fn",
+  "-W", "clippy::undocumented_unsafe_blocks",
+]

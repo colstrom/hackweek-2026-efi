@@ -18,3 +18,130 @@ strum = { version = "0.28.0", default-features = false, features = ["derive"] }
 thiserror = { version = "2.0.21", default-features = false }
 uefi = { version = "0.41.0", features = ["alloc", "global_allocator", "logger", "qemu"] }
 uefi-raw = "0.17.0"
+
+# ==============================================================================
+# Lints: Everyday Baseline ("Pedantic-but-Practical")
+#
+# Philosophy:
+#   Catch real bugs, accidental panics, and undocumented FFI/asm without choking
+#   low-level integer math, pixel buffers, or hardware abstractions.
+#   Keep everything at "warn" locally so `cargo check` and `rust-analyzer` stay
+#   readable while iterating, and enforce `-D warnings` in CI/justfile.
+# ==============================================================================
+
+[lints.rust]
+# Require an explicit `#[allow(unsafe_code)]` on every function/block touching
+# raw pointers, inline assembly (`asm!`), or FFI protocols (UEFI, WASM host imports).
+unsafe_code = "deny"
+
+# Ensure state machines and hardware wrappers remain printable when debugging
+# (e.g., over serial output or host test failures).
+missing_debug_implementations = "warn"
+
+# Prevent accidental `pub` items inside private modules; forces deliberate API
+# boundaries between the `#![no_std]` core library and platform adapters.
+unreachable_pub = "warn"
+
+# Catch dead lifetimes, unused macro rules, and redundant type paths early.
+unused_lifetimes = "warn"
+unused_macro_rules = "warn"
+unused_qualifications = "warn"
+
+# Forces any `#[allow(...)]` attribute to include `reason = "..."`, preventing
+# AI agents (or tired humans) from silently sweeping warnings under the rug.
+unfulfilled_lint_expectations = "warn"
+
+[lints.clippy]
+# Enable the full pedantic group at lower priority (-1) so the individual
+# overrides below always take precedence without lint-ordering surprises.
+pedantic = { level = "warn", priority = -1 }
+
+# ------------------------------------------------------------------------------
+# Bare-Metal, UEFI & WASM Safety Guardrails
+# In `#![no_std]` / firmware / WASM environments, panics either hang the CPU,
+# reboot the VM, or trap the WASM runtime. Make every exit path explicit.
+# ------------------------------------------------------------------------------
+
+# Force a `// SAFETY:` comment explaining invariants on every `unsafe` block.
+undocumented_unsafe_blocks = "warn"
+
+# Ban silent `.unwrap()` calls; prefer `?`, `.unwrap_or(...)`, or `.expect("why")`
+# at true startup invariants so failure reasons are self-documenting.
+unwrap_used = "warn"
+
+# Catch explicit `panic!()`, `todo!()`, `unimplemented!()`, and `dbg!()` left in
+# hot loops or firmware entry points.
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+
+# Prevent accidental `println!`/`eprintln!` usage (unavailable in `#![no_std]` or
+# noisy in WASM); route diagnostics through `log` or serial/console adapters.
+print_stdout = "warn"
+print_stderr = "warn"
+
+# Flag infinite loops that lack a `-> !` diverging return type so callers and
+# the compiler know the function never returns normally.
+infinite_loop = "warn"
+
+# ------------------------------------------------------------------------------
+# Tailored Overrides for Graphics, Shaders & Low-Level Integer Math
+# Software renderers, fixed-point math, and binary protocol parsers constantly
+# convert between `usize`, `i32`, `u64`, and `u8`. Silencing these globally
+# prevents sprinkling dozens of noisy `#[allow(...)]` attributes in hot paths.
+# ------------------------------------------------------------------------------
+
+# Intentional narrowing conversions (e.g., `i64 -> i32` fixed-point math,
+# `u64 -> usize` screen coordinates, `i32 -> u8` clamped color channels).
+cast_possible_truncation = "allow"
+
+# Intentional signed/unsigned conversions between screen coordinates (`usize`)
+# and signed shader/delta math (`i32`).
+cast_sign_loss = "allow"
+
+# Intentional bit-level reinterpretation (e.g., HID wheel `u8 as i8` or wrapping
+# tick counters).
+cast_possible_wrap = "allow"
+
+# Allow `x as u64` / `x as i64` inline inside dense arithmetic expressions
+# instead of breaking formulas up with verbose `u64::from(x)` calls.
+cast_lossless = "allow"
+
+# Allow short, symmetric coordinate and axis variable names (`dx`/`dy`,
+# `rx`/`ry`, `vx`/`vy`, `ua`/`va`/`ub`/`vb`) common in geometry and shaders.
+similar_names = "allow"
+
+# Pure, stateless render/dispatch helpers often take 7-9 explicit parameters
+# to avoid heap allocation or artificial wrapper structs.
+too_many_arguments = "allow"
+
+# Allow descriptive enum/error names that echo their module (e.g.,
+# `input::PointerEvent`, `display::DisplayError`).
+module_name_repetitions = "allow"
+
+# Keep doc comments focused on invariants and behavior rather than boilerplate
+# `# Errors` / `# Panics` sections on internal helpers.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+# Avoid littering every pure getter or builder method with `#[must_use]`.
+must_use_candidate = "allow"
+
+# Requires `#[allow(clippy::..., reason = "...")]` on every Clippy suppression.
+allow_attributes_without_reason = "warn"
+
+# Prefer `#[expect(..., reason = "...")]` over `#[allow(...)]` so stale
+# suppressions automatically warn once the underlying issue is fixed.
+allow_attributes = "warn"
+
+# In `#![no_std]` crates, prevents accidentally calling `std`-only methods
+# or traits when compiling host tests (where `std` is linked in by `cargo test`).
+std_instead_of_core = "warn"
+std_instead_of_alloc = "warn"
+alloc_instead_of_core = "warn"
+
+# Keeps dependency feature flags honest (catches accidental `default-features = true`
+# in `Cargo.toml` that could pull `std` into a `#![no_std]` build).
+cargo = { level = "warn", priority = -1 }
+cargo_common_metadata = "allow" # Not needed when `publish = false`
