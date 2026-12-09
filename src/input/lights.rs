@@ -30,7 +30,7 @@ impl LightSwitch {
     }
 
     /// Flip the light switch, triggering rave mode after 6 rapid toggles.
-    pub fn toggle(&mut self) -> bool {
+    pub const fn toggle(&mut self) -> bool {
         if self.rave {
             self.reset();
             return false;

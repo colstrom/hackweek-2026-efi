@@ -6,6 +6,7 @@ use strum::VariantArray;
 
 use crate::gfx::Pixel;
 
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "val is clamped to 0..=255")]
 const fn clamp_u8(val: i32) -> u8 {
     if val < 0 {
         0

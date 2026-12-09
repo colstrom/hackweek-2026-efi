@@ -90,11 +90,7 @@ impl Pointer {
     }
 
     /// Apply a raw pointer event onto `screen`, updating position, button edges, and wheel delta.
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_possible_wrap,
-        reason = "screen dimensions fit in isize"
-    )]
+    #[expect(clippy::cast_possible_wrap, reason = "screen dimensions fit in isize")]
     pub fn apply(&mut self, event: PointerEvent, screen: ScreenSize) {
         let first_seen = !self.visible;
         self.visible = true;
@@ -150,10 +146,6 @@ impl Pointer {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "scaled pixel coordinates are bounded by screen dimensions"
-)]
 const fn scale_absolute(raw_x: u16, raw_y: u16, screen: ScreenSize) -> ScreenPos {
     let rx = if raw_x as u64 > TABLET_AXIS_MAX {
         TABLET_AXIS_MAX

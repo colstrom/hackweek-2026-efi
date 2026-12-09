@@ -102,7 +102,7 @@ pub(super) fn sample_web(x: i32, y: i32, tick: i32, ripple: WaveSample, palette:
     let cross = a + b + (ripple.foam >> 3);
 
     // Quantize into 3 crisp pixel-art bands + sparse animated sparkle glints
-    let glint = ((u.wrapping_mul(31) ^ v.wrapping_mul(17) ^ (tick >> 2)) & 0x3F) == 0;
+    let glint = (u.wrapping_mul(31) ^ v.wrapping_mul(17) ^ (tick >> 2)).trailing_zeros() >= 6;
     if cross >= 16 || (cross >= 13 && glint) {
         palette.shade(60, 175)
     } else if cross >= 9 {
