@@ -21,16 +21,22 @@ QEMU_COMMON_DEVICES := "\
 
 check:
     cargo check --lib
+
+check-bin:
     cargo check --bin "{{ PACKAGE_NAME }}" --target aarch64-unknown-uefi
     cargo check --bin "{{ PACKAGE_NAME }}" --target x86_64-unknown-uefi
 
 lint:
     cargo clippy --lib --tests -- -D warnings
+
+lint-bin:
     cargo clippy --bin "{{ PACKAGE_NAME }}" --target aarch64-unknown-uefi -- -D warnings
     cargo clippy --bin "{{ PACKAGE_NAME }}" --target x86_64-unknown-uefi -- -D warnings
 
 lint-intense:
     cargo intense
+
+lint-intense-bin:
     cargo intense-aarch64
     cargo intense-x86_64
 
