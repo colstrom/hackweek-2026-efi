@@ -1,25 +1,28 @@
 // src/water/web.rs
 
 use super::Palette;
+use super::ripple::WaveSample;
+use super::seed::Rng;
 use crate::gfx::Pixel;
 
 const TILE: usize = 128;
 const TILE_MASK: i32 = 127;
+const HALF_TILE: i32 = 64;
 const WEB_DOTS: usize = 14;
+const WEB_EDGE_WIDTH: i32 = 12;
 
 /// 32-entry fixed-point sine table (`-4..=4`) for subtle underwater UV wobble.
 const WOBBLE_LUT: [i32; 32] = [
     0, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4, 3, 3, 2, 2, 1, 0, -1, -2, -2, -3, -3, -4, -4, -4, -4, -4, -3, -3, -2, -2, -1,
 ];
 
-const fn bake_toroidal_web(mut rng: u32) -> [u8; TILE * TILE] {
+const fn bake_toroidal_web(seed: u32) -> [u8; TILE * TILE] {
+    let mut rng = Rng::new(seed);
     let mut dots = [(0i32, 0i32); WEB_DOTS];
     let mut i = 0;
     while i < WEB_DOTS {
-        rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
-        let x = (rng % TILE as u32) as i32;
-        rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
-        let y = (rng % TILE as u32) as i32;
+        let x = (rng.next_u32() % TILE as u32) as i32;
+        let y = (rng.next_u32() % TILE as u32) as i32;
         dots[i] = (x, y);
         i += 1;
     }
@@ -36,11 +39,11 @@ const fn bake_toroidal_web(mut rng: u32) -> [u8; TILE * TILE] {
                 let (sx, sy) = dots[s];
                 let mut dx = (x - sx).abs();
                 let mut dy = (y - sy).abs();
-                if dx > 64 {
-                    dx = 128 - dx;
+                if dx > HALF_TILE {
+                    dx = TILE as i32 - dx;
                 }
-                if dy > 64 {
-                    dy = 128 - dy;
+                if dy > HALF_TILE {
+                    dy = TILE as i32 - dy;
                 }
                 let dist_sq = dx * dx + dy * dy;
                 if dist_sq < d1 {
@@ -60,7 +63,7 @@ const fn bake_toroidal_web(mut rng: u32) -> [u8; TILE * TILE] {
                 diff
             };
             let edge = clamped >> 5;
-            mask[(y as usize) * TILE + (x as usize)] = if edge < 12 { (12 - edge) as u8 } else { 0 };
+            mask[(y as usize) * TILE + (x as usize)] = if edge < WEB_EDGE_WIDTH { (WEB_EDGE_WIDTH - edge) as u8 } else { 0 };
             x += 1;
         }
         y += 1;
@@ -73,11 +76,11 @@ static WEB_B: [u8; TILE * TILE] = bake_toroidal_web(0xCAFE_1337);
 
 /// Sample quantized pixel-art water caustics at native screen pixel `(x, y)` with UV ripple offsets.
 #[inline]
-pub(super) fn sample_web(x: i32, y: i32, tick: i32, rw_x: i32, rw_y: i32, r_foam: i32, palette: Palette) -> Pixel {
+pub(super) fn sample_web(x: i32, y: i32, tick: i32, ripple: WaveSample, palette: Palette) -> Pixel {
     let wob_x = WOBBLE_LUT[((y + tick) >> 2) as usize & 31];
     let wob_y = WOBBLE_LUT[((x - tick) >> 2) as usize & 31];
-    let u = x + wob_x + rw_x;
-    let v = y + wob_y + rw_y;
+    let u = x + wob_x + ripple.warp.dx;
+    let v = y + wob_y + ripple.warp.dy;
 
     let ua = ((u + (tick >> 1)) & TILE_MASK) as usize;
     let va = ((v + (tick >> 2)) & TILE_MASK) as usize;
@@ -86,7 +89,7 @@ pub(super) fn sample_web(x: i32, y: i32, tick: i32, rw_x: i32, rw_y: i32, r_foam
 
     let a = WEB_A[va * TILE + ua] as i32;
     let b = WEB_B[vb * TILE + ub] as i32;
-    let cross = a + b + (r_foam >> 3);
+    let cross = a + b + (ripple.foam >> 3);
 
     // Quantize into 3 crisp pixel-art bands + sparse animated sparkle glints
     let glint = ((u.wrapping_mul(31) ^ v.wrapping_mul(17) ^ (tick >> 2)) & 0x3F) == 0;

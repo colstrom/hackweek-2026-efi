@@ -8,6 +8,19 @@ pub(super) const DEFAULT_SEEDS: usize = 24;
 pub(super) const MIN_SEEDS: usize = 4;
 pub(super) const MAX_SEEDS: usize = 64;
 
+const CRUISE_SPEED_LIMIT: i32 = 2;
+const MAX_FLING_SPEED: i32 = 10;
+
+const fn clamp_i32(val: i32, min: i32, max: i32) -> i32 {
+    if val < min {
+        min
+    } else if val > max {
+        max
+    } else {
+        val
+    }
+}
+
 /// Minimal deterministic LCG PRNG without heap or OS entropy dependencies.
 #[derive(Clone, Copy)]
 pub(super) struct Rng(u32);
@@ -17,9 +30,48 @@ impl Rng {
         Self(seed)
     }
 
-    pub(super) fn next_u32(&mut self) -> u32 {
+    pub(super) const fn next_u32(&mut self) -> u32 {
         self.0 = self.0.wrapping_mul(1664525).wrapping_add(1013904223);
         self.0
+    }
+}
+
+/// 2D velocity vector in virtual shader units per frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(super) struct Velocity {
+    pub(super) vx: i32,
+    pub(super) vy: i32,
+}
+
+impl Velocity {
+    pub(super) const ZERO: Self = Self { vx: 0, vy: 0 };
+
+    pub(super) const fn from_fling(delta: VirtualDelta) -> Self {
+        let mut vx = clamp_i32(delta.dx >> 1, -MAX_FLING_SPEED, MAX_FLING_SPEED);
+        let mut vy = clamp_i32(delta.dy >> 1, -MAX_FLING_SPEED, MAX_FLING_SPEED);
+        if vx == 0 && vy == 0 {
+            vx = 1;
+            vy = -1;
+        }
+        Self { vx, vy }
+    }
+
+    pub(super) const fn is_boosted(self) -> bool {
+        self.vx.abs() > CRUISE_SPEED_LIMIT || self.vy.abs() > CRUISE_SPEED_LIMIT
+    }
+
+    pub(super) const fn apply_impulse(&mut self, dvx: i32, dvy: i32) {
+        self.vx = clamp_i32(self.vx + dvx, -MAX_FLING_SPEED, MAX_FLING_SPEED);
+        self.vy = clamp_i32(self.vy + dvy, -MAX_FLING_SPEED, MAX_FLING_SPEED);
+    }
+
+    pub(super) const fn dampen(&mut self) {
+        if self.vx.abs() > CRUISE_SPEED_LIMIT {
+            self.vx -= self.vx.signum();
+        }
+        if self.vy.abs() > CRUISE_SPEED_LIMIT {
+            self.vy -= self.vy.signum();
+        }
     }
 }
 
@@ -27,18 +79,18 @@ impl Rng {
 #[derive(Clone, Copy, Default)]
 pub(super) struct Seed {
     pub(super) pos: VirtualPos,
-    pub(super) vx: i32,
-    pub(super) vy: i32,
+    pub(super) vel: Velocity,
 }
 
 impl Seed {
-    pub(super) fn random(rng: &mut Rng, virtual_height: i32) -> Self {
+    pub(super) const fn random(rng: &mut Rng, virtual_height: i32) -> Self {
+        let safe_vh = if virtual_height < 1 { 1 } else { virtual_height };
         let x = (rng.next_u32() % VIRTUAL_W as u32) as i32;
-        let y = (rng.next_u32() % virtual_height.max(1) as u32) as i32;
+        let y = (rng.next_u32() % safe_vh as u32) as i32;
         Self::at(VirtualPos::new(x, y), rng)
     }
 
-    pub(super) fn at(pos: VirtualPos, rng: &mut Rng) -> Self {
+    pub(super) const fn at(pos: VirtualPos, rng: &mut Rng) -> Self {
         let r = rng.next_u32();
         let mut vx = ((r >> 8) % 5) as i32 - 2;
         let mut vy = ((r >> 16) % 5) as i32 - 2;
@@ -48,7 +100,10 @@ impl Seed {
         if vy == 0 {
             vy = -1;
         }
-        Self { pos, vx, vy }
+        Self {
+            pos,
+            vel: Velocity { vx, vy },
+        }
     }
 
     pub(super) const fn dist_sq_to(&self, p: VirtualPos) -> i32 {
@@ -60,30 +115,23 @@ impl Seed {
     pub(super) fn drag_to(&mut self, p: VirtualPos, virtual_height: i32) {
         self.pos.x = p.x.clamp(1, VIRTUAL_W - 1);
         self.pos.y = p.y.clamp(1, virtual_height.max(2) - 1);
-        self.vx = 0;
-        self.vy = 0;
+        self.vel = Velocity::ZERO;
     }
 
-    pub(super) fn fling(&mut self, delta: VirtualDelta) {
-        self.vx = (delta.dx >> 1).clamp(-10, 10);
-        self.vy = (delta.dy >> 1).clamp(-10, 10);
-        if self.vx == 0 && self.vy == 0 {
-            self.vx = 1;
-            self.vy = -1;
-        }
+    pub(super) const fn fling(&mut self, delta: VirtualDelta) {
+        self.vel = Velocity::from_fling(delta);
     }
 
     pub(super) const fn is_boosted(&self) -> bool {
-        self.vx.abs() > 2 || self.vy.abs() > 2
+        self.vel.is_boosted()
     }
 
-    pub(super) fn repel_from(&mut self, center: VirtualPos, radius: i32, shift: u32) {
+    pub(super) const fn repel_from(&mut self, center: VirtualPos, radius: i32, shift: u32) {
         let dx = self.pos.x - center.x;
         let dy = self.pos.y - center.y;
         let dist_sq = dx * dx + dy * dy;
         if dist_sq > 0 && dist_sq < radius * radius {
-            self.vx = (self.vx + (dx >> shift)).clamp(-10, 10);
-            self.vy = (self.vy + (dy >> shift)).clamp(-10, 10);
+            self.vel.apply_impulse(dx >> shift, dy >> shift);
         }
     }
 
@@ -98,22 +146,17 @@ impl Seed {
     }
 
     pub(super) fn advance(&mut self, virtual_height: i32) {
-        self.pos.x += self.vx;
-        self.pos.y += self.vy;
+        self.pos.x += self.vel.vx;
+        self.pos.y += self.vel.vy;
         if self.pos.x <= 0 || self.pos.x >= VIRTUAL_W {
-            self.vx = -self.vx;
+            self.vel.vx = -self.vel.vx;
             self.pos.x = self.pos.x.clamp(0, VIRTUAL_W);
         }
         if self.pos.y <= 0 || self.pos.y >= virtual_height {
-            self.vy = -self.vy;
+            self.vel.vy = -self.vel.vy;
             self.pos.y = self.pos.y.clamp(0, virtual_height);
         }
-        if self.vx.abs() > 2 {
-            self.vx -= self.vx.signum();
-        }
-        if self.vy.abs() > 2 {
-            self.vy -= self.vy.signum();
-        }
+        self.vel.dampen();
     }
 }
 
@@ -154,16 +197,25 @@ impl SeedSet {
         self.len
     }
 
-    /// Insert `seed`, returning `true` if the buffer was full and shifted existing indices down.
-    pub(super) fn push_or_replace_oldest(&mut self, seed: Seed) -> bool {
+    /// Remove and return the seed at `index`, swapping the last element into place.
+    pub(super) fn swap_remove(&mut self, index: usize) -> Option<Seed> {
+        if index >= self.len {
+            return None;
+        }
+        self.len -= 1;
+        let removed = self.items[index];
+        self.items[index] = self.items[self.len];
+        Some(removed)
+    }
+
+    /// Insert `seed`, evicting the oldest entry if the fixed buffer is full.
+    pub(super) fn push_or_replace_oldest(&mut self, seed: Seed) {
         if self.len >= MAX_SEEDS {
             self.items.copy_within(1..MAX_SEEDS, 0);
             self.items[MAX_SEEDS - 1] = seed;
-            true
         } else {
             self.items[self.len] = seed;
             self.len += 1;
-            false
         }
     }
 

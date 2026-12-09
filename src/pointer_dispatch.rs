@@ -6,6 +6,7 @@ use hackweek_2026_efi::hud;
 use hackweek_2026_efi::input::Action;
 use hackweek_2026_efi::input::Pointer;
 use hackweek_2026_efi::input::PointerTool;
+use hackweek_2026_efi::water::WaterImpulse;
 use hackweek_2026_efi::water::WaterSim;
 
 /// Route a polled `Pointer` frame into HUD `Action`s or direct `WaterSim` interactions.
@@ -37,18 +38,18 @@ pub(crate) fn dispatch_pointer(
             on_action(act);
         } else {
             match tool {
-                PointerTool::Grab => water.grab_nearest_seed(vpos),
+                PointerTool::Grab => water.apply_impulse(WaterImpulse::Grab(vpos)),
                 PointerTool::Drop => {
-                    water.spawn_seed(vpos);
-                    water.spawn_ripple(vpos, 70);
+                    water.apply_impulse(WaterImpulse::DropSeed(vpos));
+                    water.apply_impulse(WaterImpulse::Splash { pos: vpos, strength: 70 });
                 }
-                PointerTool::Boat => water.spawn_ripple(vpos, 95),
+                PointerTool::Boat => water.apply_impulse(WaterImpulse::Splash { pos: vpos, strength: 95 }),
             }
         }
     } else if pointer.left_down() && water.is_grabbing() {
-        water.drag_grabbed(vpos);
+        water.apply_impulse(WaterImpulse::Drag(vpos));
     } else if !pointer.left_down() && water.is_grabbing() {
-        water.release_grabbed(vdelta);
+        water.apply_impulse(WaterImpulse::Release(vdelta));
     }
 
     if pointer.right_clicked() {
@@ -56,12 +57,12 @@ pub(crate) fn dispatch_pointer(
         if show_hud && let Some(act) = hud::hit_test_top_banner(screen, pos, true) {
             on_action(act);
         } else {
-            water.shockwave(vpos);
-            water.spawn_ripple(vpos, 120);
+            water.apply_impulse(WaterImpulse::Shockwave(vpos));
+            water.apply_impulse(WaterImpulse::Splash { pos: vpos, strength: 120 });
         }
     }
     if tool == PointerTool::Boat && (vdelta.dx != 0 || vdelta.dy != 0) && (step_count & 3) == 0 {
-        water.spawn_ripple(vpos, 36);
+        water.apply_impulse(WaterImpulse::Splash { pos: vpos, strength: 36 });
     }
-    water.hover_wake(vpos);
+    water.apply_impulse(WaterImpulse::HoverWake(vpos));
 }

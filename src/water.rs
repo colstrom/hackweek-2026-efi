@@ -19,6 +19,10 @@ use crate::geom::Viewport;
 use crate::geom::VirtualDelta;
 use crate::geom::VirtualPos;
 
+const SHOCKWAVE_RADIUS: i32 = 220;
+const SHOCKWAVE_SHIFT: u32 = 4;
+const HOVER_WAKE_RADIUS: i32 = 64;
+
 /// Active water rendering mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, VariantArray)]
 pub enum ShaderMode {
@@ -35,6 +39,18 @@ impl ShaderMode {
     }
 }
 
+/// Physical pointer interaction applied to the water simulation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WaterImpulse {
+    Grab(VirtualPos),
+    Drag(VirtualPos),
+    Release(VirtualDelta),
+    DropSeed(VirtualPos),
+    Splash { pos: VirtualPos, strength: i32 },
+    Shockwave(VirtualPos),
+    HoverWake(VirtualPos),
+}
+
 /// Real-time procedural Voronoi water caustics simulation and software renderer.
 pub struct WaterSim {
     viewport: Viewport,
@@ -48,7 +64,7 @@ pub struct WaterSim {
     rave_phase: u8,
     rng: Rng,
     seeds: SeedSet,
-    grabbed: Option<usize>,
+    grabbed: Option<Seed>,
     ripples: RipplePool,
 }
 
@@ -98,31 +114,47 @@ impl WaterSim {
     }
 
     pub const fn seed_count(&self) -> usize {
-        self.seeds.len()
+        self.seeds.len() + if self.grabbed.is_some() { 1 } else { 0 }
     }
 
     pub fn adjust_seed_count(&mut self, delta: isize) -> usize {
-        self.grabbed = None;
+        self.release_grabbed(VirtualDelta::default());
         let target = self.seeds.len().saturating_add_signed(delta);
         self.seeds.resize_count(target, &mut self.rng, self.viewport.virtual_height())
-    }
-
-    pub fn spawn_seed(&mut self, pos: VirtualPos) {
-        let r = self.rng.next_u32();
-        let jx = ((r >> 8) % 9) as i32 - 4;
-        let jy = ((r >> 16) % 9) as i32 - 4;
-        let x = (pos.x + jx).clamp(1, VIRTUAL_W - 1);
-        let y = (pos.y + jy).clamp(1, self.viewport.virtual_height().max(2) - 1);
-        if self.seeds.push_or_replace_oldest(Seed::at(VirtualPos::new(x, y), &mut self.rng)) {
-            self.grabbed = None;
-        }
     }
 
     pub const fn is_grabbing(&self) -> bool {
         self.grabbed.is_some()
     }
 
-    pub fn grab_nearest_seed(&mut self, pos: VirtualPos) {
+    /// Apply a physical pointer interaction to the water simulation.
+    pub fn apply_impulse(&mut self, impulse: WaterImpulse) {
+        match impulse {
+            WaterImpulse::Grab(pos) => self.grab_nearest_seed(pos),
+            WaterImpulse::Drag(pos) => self.drag_grabbed(pos),
+            WaterImpulse::Release(delta) => self.release_grabbed(delta),
+            WaterImpulse::DropSeed(pos) => self.spawn_seed(pos),
+            WaterImpulse::Splash { pos, strength } => self.spawn_ripple(pos, strength),
+            WaterImpulse::Shockwave(pos) => self.shockwave(pos),
+            WaterImpulse::HoverWake(pos) => self.hover_wake(pos),
+        }
+    }
+
+    fn spawn_seed(&mut self, pos: VirtualPos) {
+        let r = self.rng.next_u32();
+        let jx = ((r >> 8) % 9) as i32 - 4;
+        let jy = ((r >> 16) % 9) as i32 - 4;
+        let x = (pos.x + jx).clamp(1, VIRTUAL_W - 1);
+        let y = (pos.y + jy).clamp(1, self.viewport.virtual_height().max(2) - 1);
+        let seed = Seed::at(VirtualPos::new(x, y), &mut self.rng);
+        if self.grabbed.is_some() && self.seed_count() >= seed::MAX_SEEDS {
+            let _ = self.seeds.swap_remove(0);
+        }
+        self.seeds.push_or_replace_oldest(seed);
+    }
+
+    fn grab_nearest_seed(&mut self, pos: VirtualPos) {
+        self.release_grabbed(VirtualDelta::default());
         let best = self
             .seeds
             .as_slice()
@@ -131,45 +163,44 @@ impl WaterSim {
             .min_by_key(|&(_, s)| s.dist_sq_to(pos))
             .map(|(idx, _)| idx);
 
-        self.grabbed = best;
-        if let Some(idx) = best {
-            self.seeds.as_mut_slice()[idx].drag_to(pos, self.viewport.virtual_height());
+        if let Some(idx) = best
+            && let Some(mut seed) = self.seeds.swap_remove(idx)
+        {
+            seed.drag_to(pos, self.viewport.virtual_height());
+            self.grabbed = Some(seed);
         }
     }
 
-    pub fn drag_grabbed(&mut self, pos: VirtualPos) {
-        if let Some(idx) = self.grabbed
-            && let Some(seed) = self.seeds.as_mut_slice().get_mut(idx)
-        {
+    fn drag_grabbed(&mut self, pos: VirtualPos) {
+        if let Some(seed) = &mut self.grabbed {
             seed.drag_to(pos, self.viewport.virtual_height());
         }
     }
 
     pub fn release_grabbed(&mut self, delta: VirtualDelta) {
-        if let Some(idx) = self.grabbed.take()
-            && let Some(seed) = self.seeds.as_mut_slice().get_mut(idx)
-        {
+        if let Some(mut seed) = self.grabbed.take() {
             seed.fling(delta);
+            self.seeds.push_or_replace_oldest(seed);
         }
     }
 
-    pub fn spawn_ripple(&mut self, pos: VirtualPos, strength: i32) {
+    fn spawn_ripple(&mut self, pos: VirtualPos, strength: i32) {
         self.ripples.spawn(pos, self.viewport.virtual_height(), strength);
     }
 
-    pub fn shockwave(&mut self, pos: VirtualPos) {
-        for s in self.seeds.as_mut_slice().iter_mut() {
-            s.repel_from(pos, 220, 4);
+    fn shockwave(&mut self, pos: VirtualPos) {
+        for s in self.seeds.as_mut_slice() {
+            s.repel_from(pos, SHOCKWAVE_RADIUS, SHOCKWAVE_SHIFT);
         }
     }
 
-    pub fn hover_wake(&mut self, pos: VirtualPos) {
+    fn hover_wake(&mut self, pos: VirtualPos) {
         if self.grabbed.is_some() {
             return;
         }
         let vh = self.viewport.virtual_height();
-        for s in self.seeds.as_mut_slice().iter_mut() {
-            s.nudge_from(pos, 64, vh);
+        for s in self.seeds.as_mut_slice() {
+            s.nudge_from(pos, HOVER_WAKE_RADIUS, vh);
         }
     }
 
@@ -222,18 +253,16 @@ impl WaterSim {
         let vh = self.viewport.virtual_height();
         let mut dirty = if self.paused {
             let mut active = self.ripples.step();
-            for (idx, s) in self.seeds.as_mut_slice().iter_mut().enumerate() {
-                if self.grabbed != Some(idx) && s.is_boosted() {
+            for s in self.seeds.as_mut_slice() {
+                if s.is_boosted() {
                     s.advance(vh);
                     active = true;
                 }
             }
             active
         } else {
-            for (idx, s) in self.seeds.as_mut_slice().iter_mut().enumerate() {
-                if self.grabbed != Some(idx) {
-                    s.advance(vh);
-                }
+            for s in self.seeds.as_mut_slice() {
+                s.advance(vh);
             }
             self.ripples.step();
             self.tick = self.tick.wrapping_add(self.speed);
@@ -256,7 +285,7 @@ impl WaterSim {
     pub fn resize(&mut self, new_viewport: Viewport) {
         let new_vh = new_viewport.virtual_height() as i64;
         let old_vh = self.viewport.virtual_height().max(1) as i64;
-        for s in self.seeds.as_mut_slice().iter_mut() {
+        for s in self.seeds.as_mut_slice().iter_mut().chain(self.grabbed.iter_mut()) {
             s.pos.y = ((s.pos.y as i64 * new_vh) / old_vh).clamp(0, new_vh) as i32;
         }
         self.viewport = new_viewport;
@@ -283,7 +312,10 @@ mod tests {
         sim.toggle_pause();
         assert!(!sim.advance(false));
 
-        sim.spawn_ripple(VirtualPos::new(400, 300), 10);
+        sim.apply_impulse(WaterImpulse::Splash {
+            pos: VirtualPos::new(400, 300),
+            strength: 10,
+        });
         assert!(sim.advance(false));
         for _ in 0..10 {
             sim.advance(false);
@@ -302,17 +334,20 @@ mod tests {
     }
 
     #[test]
-    fn spawn_seed_preserves_grab_until_buffer_shifts() {
+    fn grab_and_spawn_preserve_total_seed_count_and_drag_state() {
         let mut sim = WaterSim::new(Viewport::new(ScreenSize::new(800, 600)));
-        sim.grab_nearest_seed(VirtualPos::new(400, 300));
-        assert!(sim.is_grabbing());
+        let initial = sim.seed_count();
 
-        sim.spawn_seed(VirtualPos::new(100, 100));
+        sim.apply_impulse(WaterImpulse::Grab(VirtualPos::new(400, 300)));
         assert!(sim.is_grabbing());
+        assert_eq!(sim.seed_count(), initial);
 
-        sim.adjust_seed_count(64);
-        sim.grab_nearest_seed(VirtualPos::new(400, 300));
-        sim.spawn_seed(VirtualPos::new(100, 100));
+        sim.apply_impulse(WaterImpulse::DropSeed(VirtualPos::new(100, 100)));
+        assert!(sim.is_grabbing());
+        assert_eq!(sim.seed_count(), initial + 1);
+
+        sim.apply_impulse(WaterImpulse::Release(VirtualDelta::new(6, -4)));
         assert!(!sim.is_grabbing());
+        assert_eq!(sim.seed_count(), initial + 1);
     }
 }

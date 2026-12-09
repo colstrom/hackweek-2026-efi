@@ -5,30 +5,54 @@ use super::WaterSim;
 use super::web;
 use crate::geom::Rect;
 use crate::geom::VIRTUAL_W;
+use crate::geom::VirtualDelta;
 use crate::geom::VirtualPos;
 use crate::gfx::Canvas;
 use crate::gfx::Pixel;
 
+const WAVE_HEIGHT_MASK: i32 = 0x3F;
+const VORONOI_DISP_SHIFT: u32 = 2;
+const CAUSTIC_EDGE_MAX_DIST_SQ: i32 = 4096;
+const CAUSTIC_EDGE_SHIFT: u32 = 5;
+const CAUSTIC_EDGE_WIDTH: i32 = 18;
+const CAUSTIC_FOAM_GAIN: i32 = 10;
+
+struct VoronoiHit {
+    d1: i32,
+    d2: i32,
+    nearest_offset: VirtualDelta,
+}
+
 impl WaterSim {
-    /// Sample the local wave height (`0..=63`) at `pos`.
-    pub fn wave_height_at(&self, pos: VirtualPos) -> i32 {
+    fn nearest_voronoi_cells(&self, p: VirtualPos) -> VoronoiHit {
         let mut d1 = i32::MAX;
-        let mut nearest_dx = 0;
-        let mut nearest_dy = 0;
-        for s in self.seeds.as_slice().iter() {
-            let dx = pos.x - s.pos.x;
-            let dy = pos.y - s.pos.y;
+        let mut d2 = i32::MAX;
+        let mut nearest_offset = VirtualDelta::default();
+
+        for s in self.seeds.as_slice().iter().chain(self.grabbed.iter()) {
+            let dx = p.x - s.pos.x;
+            let dy = p.y - s.pos.y;
             let dist_sq = dx * dx + dy * dy;
+
             if dist_sq < d1 {
+                d2 = d1;
                 d1 = dist_sq;
-                nearest_dx = dx;
-                nearest_dy = dy;
+                nearest_offset = VirtualDelta::new(dx, dy);
+            } else if dist_sq < d2 && (dx != nearest_offset.dx || dy != nearest_offset.dy) {
+                d2 = dist_sq;
             }
         }
-        let (rw_x, rw_y, _) = self.ripples.sample(pos);
-        let disp_x = pos.x + (nearest_dx >> 2) + rw_x;
-        let disp_y = pos.y + (nearest_dy >> 2) + rw_y;
-        ((disp_x + self.tick) ^ (disp_y - self.tick)) & 0x3F
+
+        VoronoiHit { d1, d2, nearest_offset }
+    }
+
+    /// Sample the local wave height (`0..=63`) at `pos`.
+    pub fn wave_height_at(&self, pos: VirtualPos) -> i32 {
+        let hit = self.nearest_voronoi_cells(pos);
+        let ripple = self.ripples.sample(pos);
+        let disp_x = pos.x + (hit.nearest_offset.dx >> VORONOI_DISP_SHIFT) + ripple.warp.dx;
+        let disp_y = pos.y + (hit.nearest_offset.dy >> VORONOI_DISP_SHIFT) + ripple.warp.dy;
+        ((disp_x + self.tick) ^ (disp_y - self.tick)) & WAVE_HEIGHT_MASK
     }
 
     const fn apply_lighting(&self, mut pixel: Pixel) -> Pixel {
@@ -41,33 +65,21 @@ impl WaterSim {
     }
 
     fn sample_caustics(&self, p: VirtualPos) -> Pixel {
-        let mut d1 = i32::MAX;
-        let mut d2 = i32::MAX;
-        let mut nearest_dx = 0;
-        let mut nearest_dy = 0;
+        let hit = self.nearest_voronoi_cells(p);
+        let ripple = self.ripples.sample(p);
 
-        for s in self.seeds.as_slice().iter() {
-            let dx = p.x - s.pos.x;
-            let dy = p.y - s.pos.y;
-            let dist_sq = dx * dx + dy * dy;
+        let disp_x = p.x + (hit.nearest_offset.dx >> VORONOI_DISP_SHIFT) + ripple.warp.dx;
+        let disp_y = p.y + (hit.nearest_offset.dy >> VORONOI_DISP_SHIFT) + ripple.warp.dy;
+        let wave = ((disp_x + self.tick) ^ (disp_y - self.tick)) & WAVE_HEIGHT_MASK;
 
-            if dist_sq < d1 {
-                d2 = d1;
-                d1 = dist_sq;
-                nearest_dx = dx;
-                nearest_dy = dy;
-            } else if dist_sq < d2 && (dx != nearest_dx || dy != nearest_dy) {
-                d2 = dist_sq;
-            }
-        }
+        let edge = (hit.d2 - hit.d1).clamp(0, CAUSTIC_EDGE_MAX_DIST_SQ) >> CAUSTIC_EDGE_SHIFT;
+        let ridge_foam = if edge < CAUSTIC_EDGE_WIDTH {
+            (CAUSTIC_EDGE_WIDTH - edge) * CAUSTIC_FOAM_GAIN
+        } else {
+            0
+        };
 
-        let (rw_x, rw_y, r_foam) = self.ripples.sample(p);
-        let disp_x = p.x + (nearest_dx >> 2) + rw_x;
-        let disp_y = p.y + (nearest_dy >> 2) + rw_y;
-        let wave = ((disp_x + self.tick) ^ (disp_y - self.tick)) & 0x3F;
-        let edge = (d2 - d1).clamp(0, 4096) >> 5;
-        let foam = (if edge < 18 { (18 - edge) * 10 } else { 0 }) + r_foam;
-        self.apply_lighting(self.palette.shade(wave, foam))
+        self.apply_lighting(self.palette.shade(wave, ridge_foam + ripple.foam))
     }
 
     /// Render the active water shader into `canvas`.
@@ -89,8 +101,8 @@ impl WaterSim {
                 let pixel = match self.mode {
                     ShaderMode::Caustics => self.sample_caustics(vpos),
                     ShaderMode::PixelWeb => {
-                        let (rw_x, rw_y, r_foam) = self.ripples.sample(vpos);
-                        let raw = web::sample_web((x / step) as i32, (y / step) as i32, self.tick, rw_x, rw_y, r_foam, self.palette);
+                        let ripple = self.ripples.sample(vpos);
+                        let raw = web::sample_web((x / step) as i32, (y / step) as i32, self.tick, ripple, self.palette);
                         self.apply_lighting(raw)
                     }
                 };

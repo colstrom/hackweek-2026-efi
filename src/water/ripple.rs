@@ -1,9 +1,42 @@
 // src/water/ripple.rs
 
+use core::iter::Sum;
+use core::ops::Add;
+
 use crate::geom::VIRTUAL_W;
+use crate::geom::VirtualDelta;
 use crate::geom::VirtualPos;
 
 const MAX_RIPPLES: usize = 8;
+const INITIAL_RIPPLE_RADIUS: i32 = 6;
+const RIPPLE_EXPANSION_STEP: i32 = 5;
+const RIPPLE_DECAY_STEP: i32 = 2;
+const RIPPLE_BAND_WIDTH: i32 = 18;
+const RIPPLE_WARP_DIVISOR: i32 = 4;
+
+/// Accumulated UV displacement and foam contribution from water ripples at a sample point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(super) struct WaveSample {
+    pub(super) warp: VirtualDelta,
+    pub(super) foam: i32,
+}
+
+impl Add for WaveSample {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        Self {
+            warp: VirtualDelta::new(self.warp.dx + rhs.warp.dx, self.warp.dy + rhs.warp.dy),
+            foam: self.foam + rhs.foam,
+        }
+    }
+}
+
+impl Sum for WaveSample {
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        iter.fold(Self::default(), Add::add)
+    }
+}
 
 /// Expanding circular wavefront in virtual shader coordinates.
 #[derive(Clone, Copy)]
@@ -15,41 +48,50 @@ struct Ripple {
 
 impl Ripple {
     const fn new(pos: VirtualPos, strength: i32) -> Self {
-        Self { pos, radius: 6, strength }
+        Self {
+            pos,
+            radius: INITIAL_RIPPLE_RADIUS,
+            strength,
+        }
     }
 
-    fn step(&mut self) -> bool {
-        self.radius += 5;
-        self.strength -= 2;
+    const fn step(&mut self) -> bool {
+        self.radius += RIPPLE_EXPANSION_STEP;
+        self.strength -= RIPPLE_DECAY_STEP;
         self.strength > 0
     }
 
-    /// Compute radial UV displacement `(dx, dy)` and foam boost near this ripple's wavefront.
+    /// Compute radial UV displacement and foam boost near this ripple's wavefront.
     #[inline]
-    fn sample(&self, p: VirtualPos) -> (i32, i32, i32) {
+    const fn sample(&self, p: VirtualPos) -> WaveSample {
         let dx = p.x - self.pos.x;
         let dy = p.y - self.pos.y;
         let dist_sq = dx * dx + dy * dy;
         let r = self.radius;
-        let band = 18;
-        let min_r = (r - band).max(0);
-        let max_r = r + band;
+        let min_r = if r > RIPPLE_BAND_WIDTH { r - RIPPLE_BAND_WIDTH } else { 0 };
+        let max_r = r + RIPPLE_BAND_WIDTH;
 
         if dist_sq < min_r * min_r || dist_sq > max_r * max_r || dist_sq == 0 {
-            return (0, 0, 0);
+            return WaveSample {
+                warp: VirtualDelta::new(0, 0),
+                foam: 0,
+            };
         }
 
         // Approximate |dist - r| without `sqrt`: |dist^2 - r^2| / (2 * r)
-        let ring_delta = (dist_sq - r * r).abs() / (2 * r.max(1));
-        if ring_delta >= band {
-            return (0, 0, 0);
+        let safe_r = if r < 1 { 1 } else { r };
+        let ring_delta = (dist_sq - r * r).abs() / (2 * safe_r);
+        if ring_delta >= RIPPLE_BAND_WIDTH {
+            return WaveSample {
+                warp: VirtualDelta::new(0, 0),
+                foam: 0,
+            };
         }
 
-        let falloff = ((band - ring_delta) * self.strength) / band;
-        let warp_x = (dx * falloff) / (r.max(1) * 4);
-        let warp_y = (dy * falloff) / (r.max(1) * 4);
-        let foam = falloff >> 1;
-        (warp_x, warp_y, foam)
+        let falloff = ((RIPPLE_BAND_WIDTH - ring_delta) * self.strength) / RIPPLE_BAND_WIDTH;
+        let denom = safe_r * RIPPLE_WARP_DIVISOR;
+        let warp = VirtualDelta::new((dx * falloff) / denom, (dy * falloff) / denom);
+        WaveSample { warp, foam: falloff >> 1 }
     }
 }
 
@@ -69,7 +111,7 @@ impl RipplePool {
             return;
         }
         // Replace the weakest active ripple when all slots are busy.
-        if let Some(weakest) = self.slots.iter_mut().min_by_key(|s| s.map(|r| r.strength).unwrap_or(0)) {
+        if let Some(weakest) = self.slots.iter_mut().min_by_key(|s| s.map_or(0, |r| r.strength)) {
             *weakest = Some(ripple);
         }
     }
@@ -77,7 +119,7 @@ impl RipplePool {
     /// Advance all active ripples, returning `true` if any ripple is still active.
     pub(super) fn step(&mut self) -> bool {
         let mut any_active = false;
-        for slot in self.slots.iter_mut() {
+        for slot in &mut self.slots {
             if let Some(ripple) = slot {
                 if ripple.step() {
                     any_active = true;
@@ -94,12 +136,9 @@ impl RipplePool {
         self.slots = [None; MAX_RIPPLES];
     }
 
-    /// Accumulate total `(warp_x, warp_y, foam_boost)` across all active ripples at `p`.
+    /// Accumulate total UV warp and foam boost across all active ripples at `p`.
     #[inline]
-    pub(super) fn sample(&self, p: VirtualPos) -> (i32, i32, i32) {
-        self.slots.iter().flatten().fold((0, 0, 0), |(wx, wy, foam), ripple| {
-            let (dx, dy, df) = ripple.sample(p);
-            (wx + dx, wy + dy, foam + df)
-        })
+    pub(super) fn sample(&self, p: VirtualPos) -> WaveSample {
+        self.slots.iter().flatten().map(|ripple| ripple.sample(p)).sum()
     }
 }
