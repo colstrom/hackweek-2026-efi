@@ -1,25 +1,48 @@
 // src/geom.rs
 
+use core::num::NonZeroUsize;
+
 /// Resolution-independent horizontal coordinate space shared by the water shader and pointer state.
 pub const VIRTUAL_WIDTH: usize = 800;
 
 /// Signed logical shader width (`0..=800`) for integer math in physics and shaders.
 pub const VIRTUAL_W: i32 = VIRTUAL_WIDTH as i32;
 
-/// Physical framebuffer dimensions in pixels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+/// Non-empty physical framebuffer dimensions in pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScreenSize {
-    pub width: usize,
-    pub height: usize,
+    pub width: NonZeroUsize,
+    pub height: NonZeroUsize,
 }
 
 impl ScreenSize {
-    pub const fn new(width: usize, height: usize) -> Self {
-        Self { width, height }
+    /// Construct a non-empty `ScreenSize`, returning `None` if either dimension is zero.
+    pub const fn new(width: usize, height: usize) -> Option<Self> {
+        match (NonZeroUsize::new(width), NonZeroUsize::new(height)) {
+            (Some(width), Some(height)) => Some(Self { width, height }),
+            _ => None,
+        }
     }
 
-    pub const fn is_empty(self) -> bool {
-        self.width == 0 || self.height == 0
+    /// Construct a `ScreenSize` clamping degenerate `0` dimensions to `1`.
+    pub const fn new_clamped(width: usize, height: usize) -> Self {
+        let w = match NonZeroUsize::new(width) {
+            Some(w) => w,
+            None => NonZeroUsize::MIN,
+        };
+        let h = match NonZeroUsize::new(height) {
+            Some(h) => h,
+            None => NonZeroUsize::MIN,
+        };
+        Self { width: w, height: h }
+    }
+
+    pub const fn width(self) -> usize {
+        self.width.get()
+    }
+
+    pub const fn height(self) -> usize {
+        self.height.get()
     }
 }
 
@@ -90,12 +113,8 @@ pub struct Viewport {
 
 impl Viewport {
     pub const fn new(screen: ScreenSize) -> Self {
-        let virtual_height = if screen.width == 0 {
-            1
-        } else {
-            let vh = ((screen.height as i64 * VIRTUAL_WIDTH as i64) / screen.width as i64) as i32;
-            if vh < 1 { 1 } else { vh }
-        };
+        let vh = ((screen.height() as i64 * VIRTUAL_WIDTH as i64) / screen.width() as i64) as i32;
+        let virtual_height = if vh < 1 { 1 } else { vh };
         Self { screen, virtual_height }
     }
 
@@ -112,11 +131,8 @@ impl Viewport {
     }
 
     pub const fn to_virtual(self, pos: ScreenPos) -> VirtualPos {
-        if self.screen.width == 0 || self.screen.height == 0 {
-            return VirtualPos::new(0, 0);
-        }
-        let vx = ((pos.x as u64 * VIRTUAL_WIDTH as u64) / self.screen.width as u64) as i32;
-        let vy = ((pos.y as u64 * self.virtual_height as u64) / self.screen.height as u64) as i32;
+        let vx = ((pos.x as u64 * VIRTUAL_WIDTH as u64) / self.screen.width() as u64) as i32;
+        let vy = ((pos.y as u64 * self.virtual_height as u64) / self.screen.height() as u64) as i32;
         VirtualPos::new(vx, vy)
     }
 }

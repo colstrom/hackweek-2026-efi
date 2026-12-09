@@ -26,10 +26,6 @@ const HELP_LINES: [&str; 15] = [
 
 /// Render a centered translucent modal listing all keyboard and pointer controls.
 pub fn draw_help_overlay(canvas: &mut Canvas<'_>) {
-    if canvas.size().is_empty() {
-        return;
-    }
-
     let scale = canvas.scale();
     let char_w = GLYPH_W * scale;
     let char_h = GLYPH_H * scale;

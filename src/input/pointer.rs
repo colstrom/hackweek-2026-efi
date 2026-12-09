@@ -95,9 +95,6 @@ impl Pointer {
 
     /// Apply a raw pointer event onto `screen`, updating position, button edges, and wheel delta.
     pub fn apply(&mut self, event: PointerEvent, screen: ScreenSize) {
-        if screen.is_empty() {
-            return;
-        }
         let first_seen = !self.visible;
         self.visible = true;
 
@@ -110,8 +107,8 @@ impl Pointer {
             }
             PointerEvent::Relative { dx, dy, buttons, wheel } => {
                 self.last_abs = None;
-                let nx = (self.pos.x as isize + dx as isize).clamp(0, screen.width as isize - 1) as usize;
-                let ny = (self.pos.y as isize + dy as isize).clamp(0, screen.height as isize - 1) as usize;
+                let nx = (self.pos.x as isize + dx as isize).clamp(0, screen.width() as isize - 1) as usize;
+                let ny = (self.pos.y as isize + dy as isize).clamp(0, screen.height() as isize - 1) as usize;
                 self.pos = ScreenPos::new(nx, ny);
                 self.wheel_delta += wheel as i32;
                 buttons
@@ -129,15 +126,15 @@ impl Pointer {
 
     /// Re-project screen position when the display resolution changes.
     pub fn resize(&mut self, old_screen: ScreenSize, new_screen: ScreenSize) {
-        if !self.visible || new_screen.is_empty() {
+        if !self.visible {
             return;
         }
         if let Some((rx, ry)) = self.last_abs {
             self.pos = scale_absolute(rx, ry, new_screen);
-        } else if !old_screen.is_empty() {
-            let nx = (self.pos.x * new_screen.width) / old_screen.width;
-            let ny = (self.pos.y * new_screen.height) / old_screen.height;
-            self.pos = ScreenPos::new(nx.min(new_screen.width - 1), ny.min(new_screen.height - 1));
+        } else {
+            let nx = (self.pos.x * new_screen.width()) / old_screen.width();
+            let ny = (self.pos.y * new_screen.height()) / old_screen.height();
+            self.pos = ScreenPos::new(nx.min(new_screen.width() - 1), ny.min(new_screen.height() - 1));
         }
         self.prev_pos = self.pos;
     }
@@ -161,8 +158,8 @@ const fn scale_absolute(raw_x: u16, raw_y: u16, screen: ScreenSize) -> ScreenPos
     } else {
         raw_y as u64
     };
-    let px = ((rx * (screen.width as u64 - 1)) / TABLET_AXIS_MAX) as usize;
-    let py = ((ry * (screen.height as u64 - 1)) / TABLET_AXIS_MAX) as usize;
+    let px = ((rx * (screen.width() as u64 - 1)) / TABLET_AXIS_MAX) as usize;
+    let py = ((ry * (screen.height() as u64 - 1)) / TABLET_AXIS_MAX) as usize;
     ScreenPos::new(px, py)
 }
 
@@ -172,7 +169,7 @@ mod tests {
 
     #[test]
     fn absolute_and_relative_events_update_edges_and_bounds() {
-        let screen = ScreenSize::new(800, 600);
+        let screen = ScreenSize::new_clamped(800, 600);
         let mut ptr = Pointer::default();
 
         ptr.begin_frame();

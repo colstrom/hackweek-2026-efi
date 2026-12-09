@@ -39,7 +39,7 @@ impl Sum for WaveSample {
 }
 
 /// Expanding circular wavefront in virtual shader coordinates.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 struct Ripple {
     pos: VirtualPos,
     radius: i32,
@@ -96,7 +96,7 @@ impl Ripple {
 }
 
 /// Fixed-capacity pool of active click ripples without heap allocation.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(super) struct RipplePool {
     slots: [Option<Ripple>; MAX_RIPPLES],
 }

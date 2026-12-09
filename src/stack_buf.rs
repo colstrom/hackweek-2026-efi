@@ -3,6 +3,7 @@
 use core::fmt::Write;
 
 /// Fixed-capacity stack string buffer implementing `core::fmt::Write` without heap allocation.
+#[derive(Debug)]
 pub struct StackBuf<const N: usize> {
     buf: [u8; N],
     len: usize,
@@ -29,9 +30,10 @@ impl<const N: usize> StackBuf<N> {
 impl<const N: usize> Write for StackBuf<N> {
     fn write_str(&mut self, s: &str) -> core::fmt::Result {
         let bytes = s.as_bytes();
-        let take = bytes.len().min(N - self.len);
+        let avail = N - self.len;
+        let take = bytes.len().min(avail);
         self.buf[self.len..self.len + take].copy_from_slice(&bytes[..take]);
         self.len += take;
-        Ok(())
+        if take < bytes.len() { Err(core::fmt::Error) } else { Ok(()) }
     }
 }

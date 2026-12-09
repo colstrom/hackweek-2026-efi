@@ -10,63 +10,112 @@ use crate::input::Action;
 
 pub(super) const TOP_RIGHT_TEXT: &str = "[?]";
 
+#[derive(Clone, Copy)]
+struct TopSegmentSpec {
+    cols: usize,
+    actions: Option<(Action, Option<Action>)>,
+}
+
+const SEP_COLS: usize = 3; // " | "
+
+/// Exact column layout matching `hud::render` top-left status pill segments.
+const TOP_SEGMENTS: [TopSegmentSpec; 6] = [
+    TopSegmentSpec {
+        cols: 10, // "{:>3}/{:<3}FPS"
+        actions: Some((Action::CycleFrameCap, None)),
+    },
+    TopSegmentSpec {
+        cols: 9, // " ({:>2}.{}MS)"
+        actions: None,
+    },
+    TopSegmentSpec {
+        cols: 6, // "PAUSED" / "ACTIVE"
+        actions: Some((Action::TogglePause, None)),
+    },
+    TopSegmentSpec {
+        cols: 15, // "SPD:{} | SEEDS:{:>2}"
+        actions: None,
+    },
+    TopSegmentSpec {
+        cols: 10, // "LIGHTS:ON " / "LIGHTS:OFF" / "LIGHT:RAVE"
+        actions: Some((Action::ToggleLights, Some(Action::ToggleRave))),
+    },
+    TopSegmentSpec {
+        cols: 8, // "LMB:GRAB" / "LMB:DROP" / "LMB:BOAT"
+        actions: Some((Action::TogglePointerMode, None)),
+    },
+];
+
+#[derive(Clone, Copy)]
+pub(super) struct TopBadge {
+    pub(super) rect: Rect,
+    pub(super) left_action: Action,
+    pub(super) right_action: Option<Action>,
+}
+
 /// Single-source-of-truth geometry for interactive targets on the top status bar.
 pub(super) struct TopBarLayout {
-    pub(super) fps_rect: Rect,
-    pub(super) status_rect: Rect,
-    pub(super) lights_rect: Rect,
-    pub(super) tool_rect: Rect,
+    pub(super) badges: [TopBadge; 4],
     pub(super) help_rect: Option<Rect>,
 }
 
 impl TopBarLayout {
-    pub(super) fn compute(screen: ScreenSize) -> Option<Self> {
-        if screen.is_empty() {
-            return None;
-        }
-        let scale = ui_scale(screen.width);
+    pub(super) const fn compute(screen: ScreenSize) -> Self {
+        let scale = ui_scale(screen.width());
         let pad = 7 * scale;
         let char_w = GLYPH_W * scale;
         let box_h = GLYPH_H * scale + pad * 2;
 
-        let col_rect = |start_col: usize, cols: usize| Rect::new(pad + start_col * char_w, 0, cols * char_w, box_h);
+        let placeholder = TopBadge {
+            rect: Rect::new(0, 0, 0, 0),
+            left_action: Action::Quit,
+            right_action: None,
+        };
+        let mut badges = [placeholder; 4];
+        let mut badge_idx = 0;
+        let mut col = 0;
+        let mut seg_idx = 0;
 
-        // Top-left format: "{:>3}/{:<3}FPS ({:>2}.{}MS) | {} | SPD:{} | SEEDS:{:>2} | {} | {}"
-        // Columns:           0..10                22..28                   50..60  63..71
+        while seg_idx < TOP_SEGMENTS.len() {
+            let seg = TOP_SEGMENTS[seg_idx];
+            if let Some((left_action, right_action)) = seg.actions {
+                badges[badge_idx] = TopBadge {
+                    rect: Rect::new(pad + col * char_w, 0, seg.cols * char_w, box_h),
+                    left_action,
+                    right_action,
+                };
+                badge_idx += 1;
+            }
+            col += seg.cols;
+            if seg_idx + 1 < TOP_SEGMENTS.len() && seg_idx != 0 {
+                col += SEP_COLS;
+            }
+            seg_idx += 1;
+        }
+
         let right_w = TOP_RIGHT_TEXT.len() * char_w + pad * 2;
-        let help_rect = (screen.width >= right_w).then(|| Rect::new(screen.width - right_w, 0, right_w, box_h));
+        let help_rect = if screen.width() >= right_w {
+            Some(Rect::new(screen.width() - right_w, 0, right_w, box_h))
+        } else {
+            None
+        };
 
-        Some(Self {
-            fps_rect: col_rect(0, 10),
-            status_rect: col_rect(22, 6),
-            lights_rect: col_rect(50, 10),
-            tool_rect: col_rect(63, 8),
-            help_rect,
-        })
+        Self { badges, help_rect }
     }
 }
 
 /// Hit-test interactive badges on the top-left and top-right HUD pills.
 pub fn hit_test_top_banner(screen: ScreenSize, pos: ScreenPos, right_click: bool) -> Option<Action> {
-    let layout = TopBarLayout::compute(screen)?;
+    let layout = TopBarLayout::compute(screen);
     if let Some(help) = layout.help_rect
         && help.contains(pos)
     {
         return (!right_click).then_some(Action::ToggleHelp);
     }
-    if layout.lights_rect.contains(pos) {
-        return Some(if right_click { Action::ToggleRave } else { Action::ToggleLights });
+    for badge in &layout.badges {
+        if badge.rect.contains(pos) {
+            return if right_click { badge.right_action } else { Some(badge.left_action) };
+        }
     }
-    if right_click {
-        return None;
-    }
-    if layout.fps_rect.contains(pos) {
-        Some(Action::CycleFrameCap)
-    } else if layout.status_rect.contains(pos) {
-        Some(Action::TogglePause)
-    } else if layout.tool_rect.contains(pos) {
-        Some(Action::TogglePointerMode)
-    } else {
-        None
-    }
+    None
 }

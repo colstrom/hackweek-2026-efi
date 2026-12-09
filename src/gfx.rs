@@ -40,6 +40,7 @@ pub const fn ui_scale(width: usize) -> usize {
 }
 
 /// Borrowed mutable 2D pixel surface for zero-allocation software rendering.
+#[derive(Debug)]
 pub struct Canvas<'a> {
     pixels: &'a mut [Pixel],
     size: ScreenSize,
@@ -48,11 +49,11 @@ pub struct Canvas<'a> {
 
 impl<'a> Canvas<'a> {
     pub fn new(pixels: &'a mut [Pixel], size: ScreenSize) -> Self {
-        debug_assert!(pixels.len() >= size.width.saturating_mul(size.height));
+        debug_assert!(pixels.len() >= size.width().saturating_mul(size.height()));
         Self {
             pixels,
             size,
-            scale: ui_scale(size.width),
+            scale: ui_scale(size.width()),
         }
     }
 
@@ -61,11 +62,11 @@ impl<'a> Canvas<'a> {
     }
 
     pub const fn width(&self) -> usize {
-        self.size.width
+        self.size.width()
     }
 
     pub const fn height(&self) -> usize {
-        self.size.height
+        self.size.height()
     }
 
     pub const fn scale(&self) -> usize {
@@ -81,26 +82,26 @@ impl<'a> Canvas<'a> {
     }
 
     pub fn fill_rect(&mut self, rect: Rect, color: Pixel) {
-        let y_end = rect.y.saturating_add(rect.height).min(self.size.height);
-        let x_end = rect.x.saturating_add(rect.width).min(self.size.width);
+        let y_end = rect.y.saturating_add(rect.height).min(self.height());
+        let x_end = rect.x.saturating_add(rect.width).min(self.width());
         if rect.x >= x_end {
             return;
         }
         for y in rect.y..y_end {
-            let row = y * self.size.width;
+            let row = y * self.width();
             self.pixels[row + rect.x..row + x_end].fill(color);
         }
     }
 
     /// Dim pixels inside `rect` to ~18.75% (`3/16`) brightness for translucent HUD backdrops.
     pub fn dim_rect(&mut self, rect: Rect) {
-        let y_end = rect.y.saturating_add(rect.height).min(self.size.height);
-        let x_end = rect.x.saturating_add(rect.width).min(self.size.width);
+        let y_end = rect.y.saturating_add(rect.height).min(self.height());
+        let x_end = rect.x.saturating_add(rect.width).min(self.width());
         if rect.x >= x_end {
             return;
         }
         for y in rect.y..y_end {
-            let row = y * self.size.width;
+            let row = y * self.width();
             for px in &mut self.pixels[row + rect.x..row + x_end] {
                 px.red = (px.red >> 3) + (px.red >> 4);
                 px.green = (px.green >> 3) + (px.green >> 4);
@@ -128,7 +129,7 @@ mod tests {
 
     #[test]
     fn canvas_fill_and_dim_rect() {
-        let size = ScreenSize::new(640, 480);
+        let size = ScreenSize::new_clamped(640, 480);
         let mut buf = [Pixel::rgb(160, 80, 32); 640 * 480];
         let mut canvas = Canvas::new(&mut buf, size);
 

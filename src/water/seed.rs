@@ -22,7 +22,7 @@ const fn clamp_i32(val: i32, min: i32, max: i32) -> i32 {
 }
 
 /// Minimal deterministic LCG PRNG without heap or OS entropy dependencies.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub(super) struct Rng(u32);
 
 impl Rng {
@@ -76,7 +76,7 @@ impl Velocity {
 }
 
 /// Moving Voronoi cell center in virtual shader coordinates.
-#[derive(Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Seed {
     pub(super) pos: VirtualPos,
     pub(super) vel: Velocity,
@@ -161,6 +161,7 @@ impl Seed {
 }
 
 /// Fixed-capacity `[Seed; 64]` storage eliminating heap allocation.
+#[derive(Debug)]
 pub(super) struct SeedSet {
     items: [Seed; MAX_SEEDS],
     len: usize,

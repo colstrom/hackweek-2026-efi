@@ -11,6 +11,7 @@ mod uefi;
 use ::uefi::prelude::*;
 use hackweek_2026_efi::geom::Viewport;
 use hackweek_2026_efi::hud;
+use hackweek_2026_efi::hud::CursorRenderState;
 use hackweek_2026_efi::hud::HudState;
 use hackweek_2026_efi::input::Action;
 use hackweek_2026_efi::input::LightSwitch;
@@ -216,11 +217,13 @@ impl App {
         if self.pointer.is_visible() {
             hud::draw_cursor(
                 &mut canvas,
-                self.pointer.pos(),
-                self.tool,
-                wave_height,
-                self.pointer.left_down(),
-                self.pointer.right_down(),
+                CursorRenderState {
+                    pos: self.pointer.pos(),
+                    tool: self.tool,
+                    wave_height,
+                    left_down: self.pointer.left_down(),
+                    right_down: self.pointer.right_down(),
+                },
             );
         }
         let _ = self.display.present();
@@ -229,7 +232,7 @@ impl App {
 
 #[entry]
 fn main() -> Status {
-    ::uefi::helpers::init().unwrap();
+    ::uefi::helpers::init().expect("failed to initialize UEFI helpers");
     nvram::disable_boot_timeout();
 
     App::init().run();

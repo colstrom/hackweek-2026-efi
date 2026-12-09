@@ -52,6 +52,7 @@ pub enum WaterImpulse {
 }
 
 /// Real-time procedural Voronoi water caustics simulation and software renderer.
+#[derive(Debug)]
 pub struct WaterSim {
     viewport: Viewport,
     step: usize,
@@ -73,7 +74,7 @@ impl WaterSim {
     pub fn new(viewport: Viewport) -> Self {
         let mut rng = Rng::new(0x1337_CAFE);
         let seeds = SeedSet::new(&mut rng, viewport.virtual_height());
-        let step = (viewport.screen().width / VIRTUAL_WIDTH).clamp(2, 4);
+        let step = (viewport.screen().width() / VIRTUAL_WIDTH).clamp(2, 4);
 
         Self {
             viewport,
@@ -289,7 +290,7 @@ impl WaterSim {
             s.pos.y = ((s.pos.y as i64 * new_vh) / old_vh).clamp(0, new_vh) as i32;
         }
         self.viewport = new_viewport;
-        self.step = (new_viewport.screen().width / VIRTUAL_WIDTH).clamp(2, 4);
+        self.step = (new_viewport.screen().width() / VIRTUAL_WIDTH).clamp(2, 4);
     }
 }
 
@@ -300,7 +301,7 @@ mod tests {
 
     #[test]
     fn seed_count_clamps_to_bounds() {
-        let mut sim = WaterSim::new(Viewport::new(ScreenSize::new(800, 600)));
+        let mut sim = WaterSim::new(Viewport::new(ScreenSize::new_clamped(800, 600)));
         assert_eq!(sim.seed_count(), 24);
         assert_eq!(sim.adjust_seed_count(100), 64);
         assert_eq!(sim.adjust_seed_count(-100), 4);
@@ -308,7 +309,7 @@ mod tests {
 
     #[test]
     fn paused_simulation_advances_ripples_until_decayed() {
-        let mut sim = WaterSim::new(Viewport::new(ScreenSize::new(800, 600)));
+        let mut sim = WaterSim::new(Viewport::new(ScreenSize::new_clamped(800, 600)));
         sim.toggle_pause();
         assert!(!sim.advance(false));
 
@@ -325,7 +326,7 @@ mod tests {
 
     #[test]
     fn rave_strobes_every_eight_frames_even_when_paused() {
-        let mut sim = WaterSim::new(Viewport::new(ScreenSize::new(800, 600)));
+        let mut sim = WaterSim::new(Viewport::new(ScreenSize::new_clamped(800, 600)));
         sim.toggle_pause();
         for frame in 1..=8 {
             let dirty = sim.advance(true);
@@ -335,7 +336,7 @@ mod tests {
 
     #[test]
     fn grab_and_spawn_preserve_total_seed_count_and_drag_state() {
-        let mut sim = WaterSim::new(Viewport::new(ScreenSize::new(800, 600)));
+        let mut sim = WaterSim::new(Viewport::new(ScreenSize::new_clamped(800, 600)));
         let initial = sim.seed_count();
 
         sim.apply_impulse(WaterImpulse::Grab(VirtualPos::new(400, 300)));

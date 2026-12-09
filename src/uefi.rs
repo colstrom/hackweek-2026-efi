@@ -31,7 +31,7 @@ pub(crate) fn format_platform_banner(buf: &mut StackBuf<112>, size: ScreenSize) 
         rev.major(),
         rev.minor(),
         vendor,
-        size.width,
-        size.height,
+        size.width(),
+        size.height(),
     );
 }

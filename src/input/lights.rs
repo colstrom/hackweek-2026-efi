@@ -1,6 +1,7 @@
 // src/input/lights.rs
 
 /// State machine for the ambient light switch and rapid-flip rave Easter egg.
+#[derive(Debug)]
 pub struct LightSwitch {
     on: bool,
     rave: bool,

@@ -39,23 +39,20 @@ struct SwatchLayout {
 
 impl SwatchLayout {
     fn compute(screen: ScreenSize) -> Option<Self> {
-        if screen.is_empty() {
-            return None;
-        }
-        let scale = ui_scale(screen.width);
+        let scale = ui_scale(screen.width());
         let pad = 7 * scale;
         let size = GLYPH_H * scale + pad * 2;
         let gap = 3 * scale;
         let count = Palette::VARIANTS.len();
         let total_w = count * size + (count - 1) * gap;
 
-        if screen.width < total_w + pad || screen.height < size {
+        if screen.width() < total_w + pad || screen.height() < size {
             return None;
         }
 
         Some(Self {
-            start_x: screen.width - total_w,
-            top_y: screen.height - size,
+            start_x: screen.width() - total_w,
+            top_y: screen.height() - size,
             size,
             gap,
         })

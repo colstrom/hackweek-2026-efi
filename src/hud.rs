@@ -9,7 +9,9 @@ mod swatch;
 use core::fmt::Write;
 
 use banner::TOP_RIGHT_TEXT;
+use banner::TopBarLayout;
 pub use banner::hit_test_top_banner;
+pub use cursor::CursorRenderState;
 pub use cursor::draw_cursor;
 use glyph::GLYPH_H;
 use glyph::GLYPH_W;
@@ -25,6 +27,7 @@ use crate::stack_buf::StackBuf;
 use crate::water::Palette;
 
 /// Frame telemetry and simulation snapshot rendered by the HUD overlay.
+#[derive(Debug)]
 pub struct HudState<'a> {
     pub fps: u32,
     pub target_fps: Option<u64>,
@@ -58,7 +61,7 @@ pub(super) fn draw_shadow_text(canvas: &mut Canvas<'_>, left_x: usize, top_y: us
 }
 
 pub(super) fn draw_pill(canvas: &mut Canvas<'_>, left_x: usize, top_y: usize, text: &str, top_border: bool) {
-    if canvas.size().is_empty() || left_x >= canvas.width() || top_y >= canvas.height() {
+    if left_x >= canvas.width() || top_y >= canvas.height() {
         return;
     }
 
@@ -112,16 +115,15 @@ pub fn render(canvas: &mut Canvas<'_>, state: &HudState<'_>) {
     );
     draw_pill(canvas, 0, 0, top.as_str(), false);
 
-    let scale = canvas.scale();
-    let pad = 7 * scale;
-    let right_w = TOP_RIGHT_TEXT.len() * GLYPH_W * scale + pad * 2;
-    if canvas.width() >= right_w {
-        draw_pill(canvas, canvas.width() - right_w, 0, TOP_RIGHT_TEXT, false);
+    let layout = TopBarLayout::compute(canvas.size());
+    if let Some(help) = layout.help_rect {
+        draw_pill(canvas, help.x, help.y, TOP_RIGHT_TEXT, false);
     }
 
     draw_palette_swatches(canvas, state.palette, state.rave);
 
     if !state.platform_banner.is_empty() {
+        let scale = canvas.scale();
         let box_h = GLYPH_H * scale + 14 * scale;
         draw_pill(canvas, 0, canvas.height().saturating_sub(box_h), state.platform_banner, true);
     }
@@ -139,28 +141,30 @@ mod tests {
 
     #[test]
     fn top_banner_hit_targets_match_layout() {
-        let screen = ScreenSize::new(1920, 1080);
-        let layout = TopBarLayout::compute(screen).unwrap();
+        let screen = ScreenSize::new_clamped(1920, 1080);
+        let layout = TopBarLayout::compute(screen);
 
         let center = |r: Rect| ScreenPos::new(r.x + r.width / 2, r.y + r.height / 2);
+        let badge_rect = |action: Action| layout.badges.iter().find(|b| b.left_action == action).unwrap().rect;
+
         assert_eq!(
-            hit_test_top_banner(screen, center(layout.fps_rect), false),
+            hit_test_top_banner(screen, center(badge_rect(Action::CycleFrameCap)), false),
             Some(Action::CycleFrameCap)
         );
         assert_eq!(
-            hit_test_top_banner(screen, center(layout.status_rect), false),
+            hit_test_top_banner(screen, center(badge_rect(Action::TogglePause)), false),
             Some(Action::TogglePause)
         );
         assert_eq!(
-            hit_test_top_banner(screen, center(layout.lights_rect), false),
+            hit_test_top_banner(screen, center(badge_rect(Action::ToggleLights)), false),
             Some(Action::ToggleLights)
         );
         assert_eq!(
-            hit_test_top_banner(screen, center(layout.lights_rect), true),
+            hit_test_top_banner(screen, center(badge_rect(Action::ToggleLights)), true),
             Some(Action::ToggleRave)
         );
         assert_eq!(
-            hit_test_top_banner(screen, center(layout.tool_rect), false),
+            hit_test_top_banner(screen, center(badge_rect(Action::TogglePointerMode)), false),
             Some(Action::TogglePointerMode)
         );
         assert_eq!(
@@ -171,7 +175,7 @@ mod tests {
 
     #[test]
     fn swatch_hit_test_selects_last_palette() {
-        let screen = ScreenSize::new(640, 480);
+        let screen = ScreenSize::new_clamped(640, 480);
         assert_eq!(hit_test_swatch(screen, ScreenPos::new(635, 475)), Some(Palette::Monochrome));
     }
 }

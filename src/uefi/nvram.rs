@@ -40,14 +40,14 @@ pub(crate) fn load_resolution() -> Option<ScreenSize> {
     let mut buf = [0u8; size_of::<SavedResolution>()];
     let (data, _) = runtime::get_variable(cstr16!("PreferredResolution"), &APP_VENDOR, &mut buf).ok()?;
     let saved: &SavedResolution = bytemuck::try_from_bytes(data).ok()?;
-    (saved.width > 0 && saved.height > 0).then(|| ScreenSize::new(saved.width as usize, saved.height as usize))
+    ScreenSize::new(saved.width as usize, saved.height as usize)
 }
 
 /// Persist the chosen screen resolution to UEFI NVRAM.
 pub(crate) fn save_resolution(size: ScreenSize) {
     let saved = SavedResolution {
-        width: size.width as u32,
-        height: size.height as u32,
+        width: size.width() as u32,
+        height: size.height() as u32,
     };
     let _ = runtime::set_variable(cstr16!("PreferredResolution"), &APP_VENDOR, NV_ATTRS, bytemuck::bytes_of(&saved));
 }

@@ -52,17 +52,17 @@ impl Display {
         }
 
         if let Some(saved) = nvram::load_resolution()
-            && let Some(idx) = modes.iter().position(|m| m.info().resolution() == (saved.width, saved.height))
-            && gop.current_mode_info().resolution() != (saved.width, saved.height)
+            && let Some(idx) = modes.iter().position(|m| m.info().resolution() == (saved.width(), saved.height()))
+            && gop.current_mode_info().resolution() != (saved.width(), saved.height())
         {
-            log::info!("Restoring saved resolution [{idx}]: {}x{}", saved.width, saved.height);
+            log::info!("Restoring saved resolution [{idx}]: {}x{}", saved.width(), saved.height());
             let _ = gop.set_mode(&modes[idx]);
         }
 
         let (width, height) = gop.current_mode_info().resolution();
-        let size = ScreenSize::new(width, height);
+        let size = ScreenSize::new_clamped(width, height);
         let mode_index = modes.iter().position(|m| m.info().resolution() == (width, height)).unwrap_or(0);
-        let backbuffer = alloc::vec![BltPixel::new(0, 0, 0); width * height];
+        let backbuffer = alloc::vec![BltPixel::new(0, 0, 0); size.width() * size.height()];
 
         Ok(Self {
             gop,
@@ -100,9 +100,10 @@ impl Display {
 
         self.gop.set_mode(&self.modes[self.mode_index]).map_err(DisplayError::ModeSwitch)?;
         let (width, height) = self.gop.current_mode_info().resolution();
-        self.size = ScreenSize::new(width, height);
+        self.size = ScreenSize::new_clamped(width, height);
         nvram::save_resolution(self.size);
-        self.backbuffer.resize(width * height, BltPixel::new(0, 0, 0));
+        self.backbuffer
+            .resize(self.size.width() * self.size.height(), BltPixel::new(0, 0, 0));
         Ok(true)
     }
 
@@ -113,7 +114,7 @@ impl Display {
                 buffer: &self.backbuffer,
                 src: BltRegion::Full,
                 dest: (0, 0),
-                dims: (self.size.width, self.size.height),
+                dims: (self.size.width(), self.size.height()),
             })
             .map_err(DisplayError::Blt)
     }

@@ -86,7 +86,7 @@ impl WaterSim {
     pub fn render(&self, canvas: &mut Canvas<'_>) {
         let width = canvas.width();
         let height = canvas.height();
-        let scale_fp = ((VIRTUAL_W as i64) << 16) / width.max(1) as i64;
+        let scale_fp = ((VIRTUAL_W as i64) << 16) / width as i64;
         let step = match self.mode {
             ShaderMode::Caustics => self.step,
             ShaderMode::PixelWeb => (width / 1280).clamp(1, 2),

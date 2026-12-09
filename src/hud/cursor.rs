@@ -9,6 +9,16 @@ use crate::input::PointerTool;
 const CURSOR_W: usize = 16;
 const CURSOR_H: usize = 16;
 
+/// Visual state required to render the active pointer sprite.
+#[derive(Clone, Copy, Debug)]
+pub struct CursorRenderState {
+    pub pos: ScreenPos,
+    pub tool: PointerTool,
+    pub wave_height: i32,
+    pub left_down: bool,
+    pub right_down: bool,
+}
+
 /// 16x16 classic arrow cursor stored as `(outline_bits, fill_bits)` MSB-first (`0x8000` = x=0).
 const ARROW_ROWS: [(u16, u16); CURSOR_H] = [
     (0x8000, 0x0000),
@@ -140,30 +150,26 @@ fn draw_boat(canvas: &mut Canvas<'_>, pos: ScreenPos, wave_height: i32) {
 }
 
 /// Render a resolution-scaled pointer sprite matching the active `PointerTool` and water wave height.
-pub fn draw_cursor(canvas: &mut Canvas<'_>, pos: ScreenPos, tool: PointerTool, wave_height: i32, left_down: bool, right_down: bool) {
-    if canvas.size().is_empty() {
+pub fn draw_cursor(canvas: &mut Canvas<'_>, cursor: CursorRenderState) {
+    if cursor.tool == PointerTool::Boat {
+        draw_boat(canvas, cursor.pos, cursor.wave_height);
         return;
     }
 
-    if tool == PointerTool::Boat {
-        draw_boat(canvas, pos, wave_height);
-        return;
-    }
-
-    let fill = if left_down {
+    let fill = if cursor.left_down {
         Pixel::rgb(110, 245, 255)
-    } else if right_down {
+    } else if cursor.right_down {
         Pixel::rgb(255, 200, 75)
     } else {
         Pixel::rgb(248, 252, 255)
     };
     let outline = Pixel::rgb(10, 16, 26);
 
-    let rows = match tool {
-        PointerTool::Grab if left_down => &CLOSED_HAND_ROWS,
+    let rows = match cursor.tool {
+        PointerTool::Grab if cursor.left_down => &CLOSED_HAND_ROWS,
         PointerTool::Grab => &OPEN_HAND_ROWS,
         PointerTool::Drop | PointerTool::Boat => &ARROW_ROWS,
     };
 
-    draw_sprite(canvas, pos, rows, fill, outline);
+    draw_sprite(canvas, cursor.pos, rows, fill, outline);
 }
