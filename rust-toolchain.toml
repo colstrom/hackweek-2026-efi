@@ -1,4 +1,6 @@
 # rust-toolchain.toml
 
+channel = "stable"
+
 [toolchain]
 targets = ["aarch64-unknown-uefi", "x86_64-unknown-uefi"]
