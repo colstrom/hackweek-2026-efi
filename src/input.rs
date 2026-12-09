@@ -13,4 +13,6 @@ pub use lights::LightSwitch;
 pub use pointer::Buttons;
 pub use pointer::Pointer;
 pub use pointer::PointerEvent;
+pub use pointer::TabletAxis;
+pub use pointer::clamp_tablet_axis;
 pub use tool::PointerTool;

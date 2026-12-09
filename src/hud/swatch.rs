@@ -72,7 +72,7 @@ impl SwatchLayout {
 }
 
 /// Draw the active palette label (or rave Easter egg banner) and clickable swatches in the bottom-right HUD.
-pub(crate) fn draw_palette_swatches(canvas: &mut Canvas<'_>, active: Palette, rave: bool) {
+pub(super) fn draw_palette_swatches(canvas: &mut Canvas<'_>, active: Palette, rave: bool) {
     let Some(layout) = SwatchLayout::compute(canvas.size()) else {
         return;
     };

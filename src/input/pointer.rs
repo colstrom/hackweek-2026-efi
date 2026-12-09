@@ -10,10 +10,10 @@ use crate::geom::VirtualDelta;
 use crate::geom::VirtualPos;
 
 /// Clamped USB HID absolute tablet coordinate (`0..=32767`).
-pub(crate) type TabletAxis = BoundedU16<0, 32767>;
+pub type TabletAxis = BoundedU16<0, 32767>;
 
 /// Clamp a raw 16-bit HID axis report into the valid `0..=32767` tablet range.
-pub(crate) const fn clamp_tablet_axis(raw: u16) -> TabletAxis {
+pub const fn clamp_tablet_axis(raw: u16) -> TabletAxis {
     TabletAxis::new_saturating(raw)
 }
 
@@ -155,6 +155,11 @@ impl Pointer {
     }
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::arithmetic_side_effects,
+    reason = "axis_max is 32767 and scaled coordinates are bounded by screen dimensions"
+)]
 const fn scale_absolute(ax: TabletAxis, ay: TabletAxis, screen: ScreenSize) -> ScreenPos {
     let axis_max = TabletAxis::MAX.get() as u64;
     let max_x = (screen.width() as u64).saturating_sub(1);

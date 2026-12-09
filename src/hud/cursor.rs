@@ -130,6 +130,7 @@ fn draw_sprite(canvas: &mut Canvas<'_>, origin: ScreenPos, rows: &[(u16, u16); C
     }
 }
 
+#[expect(clippy::cast_possible_truncation, reason = "screen coordinates and UI scale fit in i32")]
 fn draw_boat(canvas: &mut Canvas<'_>, pos: ScreenPos, wave_height: WaveHeight) {
     let scale = canvas.scale().factor() as i32;
     let bob = (wave_height.get().saturating_sub(MID_WAVE_HEIGHT.get()) / 16).saturating_mul(scale);

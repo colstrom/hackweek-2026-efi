@@ -20,6 +20,7 @@ const WOBBLE_LUT: [i32; 32] = [
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
     reason = "compile-time 128x128 lookup table with bounded indices"
 )]
 const fn bake_toroidal_web(seed: u32) -> [u8; TILE * TILE] {
@@ -84,6 +85,7 @@ static WEB_B: [u8; TILE * TILE] = bake_toroidal_web(0xCAFE_1337);
 #[inline]
 #[expect(
     clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
     reason = "indices are bitwise-masked to 0..31 and 0..127 within fixed arrays"
 )]
 pub(super) fn sample_web(x: i32, y: i32, tick: i32, ripple: WaveSample, palette: Palette) -> Pixel {
@@ -97,9 +99,9 @@ pub(super) fn sample_web(x: i32, y: i32, tick: i32, ripple: WaveSample, palette:
     let ub = ((u - (tick >> 2) + 37) & TILE_MASK).cast_unsigned() as usize;
     let vb = ((v + (tick >> 1) + 73) & TILE_MASK).cast_unsigned() as usize;
 
-    let a = i32::from(WEB_A[va * TILE + ua]);
-    let b = i32::from(WEB_B[vb * TILE + ub]);
-    let cross = a + b + (ripple.foam >> 3);
+    let sample_a = i32::from(WEB_A[va * TILE + ua]);
+    let sample_b = i32::from(WEB_B[vb * TILE + ub]);
+    let cross = sample_a + sample_b + (ripple.foam >> 3);
 
     // Quantize into 3 crisp pixel-art bands + sparse animated sparkle glints
     let glint = (u.wrapping_mul(31) ^ v.wrapping_mul(17) ^ (tick >> 2)).trailing_zeros() >= 6;

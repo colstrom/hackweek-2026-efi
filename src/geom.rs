@@ -113,7 +113,11 @@ pub struct Viewport {
 }
 
 impl Viewport {
-    #[expect(clippy::cast_possible_truncation, reason = "aspect-scaled virtual height fits in i32")]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::arithmetic_side_effects,
+        reason = "screen.width is NonZeroUsize and aspect-scaled height fits in i32"
+    )]
     pub const fn new(screen: ScreenSize) -> Self {
         let vh = ((screen.height() as i64 * VIRTUAL_WIDTH as i64) / screen.width() as i64) as i32;
         let virtual_height = if vh < 1 { 1 } else { vh };
@@ -134,7 +138,8 @@ impl Viewport {
 
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "projected virtual coordinates are bounded by 0..=800 and virtual_height"
+        clippy::arithmetic_side_effects,
+        reason = "screen dimensions are NonZeroUsize and projected coordinates are bounded by 0..=800 and virtual_height"
     )]
     pub const fn to_virtual(self, pos: ScreenPos) -> VirtualPos {
         let vx = ((pos.x as u64 * VIRTUAL_WIDTH as u64) / self.screen.width() as u64) as i32;

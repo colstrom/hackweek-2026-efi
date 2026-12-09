@@ -16,7 +16,7 @@ pub use cursor::draw_cursor;
 use glyph::GLYPH_H;
 use glyph::GLYPH_W;
 pub use help::draw_help_overlay;
-pub(crate) use swatch::draw_palette_swatches;
+use swatch::draw_palette_swatches;
 pub use swatch::hit_test_swatch;
 
 use crate::geom::Rect;

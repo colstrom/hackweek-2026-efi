@@ -31,14 +31,22 @@ pub enum Palette {
 impl Palette {
     /// Advance to the next color palette in sequence.
     #[must_use = "returns the next palette without mutating self"]
-    #[expect(clippy::indexing_slicing, reason = "modulo VARIANTS.len() guarantees valid index")]
+    #[expect(
+        clippy::indexing_slicing,
+        clippy::arithmetic_side_effects,
+        reason = "VARIANTS.len() is non-zero and modulo guarantees valid index"
+    )]
     pub const fn next(self) -> Self {
-        let next = (self as usize + 1) % Self::VARIANTS.len();
+        let next = (self as usize).saturating_add(1) % Self::VARIANTS.len();
         Self::VARIANTS[next]
     }
 
     /// Pick a non-sequential palette from a pseudo-random seed value.
-    #[expect(clippy::indexing_slicing, reason = "modulo VARIANTS.len() guarantees valid index")]
+    #[expect(
+        clippy::indexing_slicing,
+        clippy::arithmetic_side_effects,
+        reason = "VARIANTS.len() is non-zero and modulo guarantees valid index"
+    )]
     pub const fn from_hash(seed: u32) -> Self {
         let idx = ((seed >> 16) as usize) % Self::VARIANTS.len();
         Self::VARIANTS[idx]
@@ -46,6 +54,7 @@ impl Palette {
 
     /// Map procedural wave intensity (`0..=63`) and caustic ridge foam (`0..=180`) to a pixel.
     #[inline]
+    #[expect(clippy::arithmetic_side_effects, reason = "wave (0..=63) and foam (0..=255) cannot overflow i32")]
     pub const fn shade(self, wave: i32, foam: i32) -> Pixel {
         let (r, g, b) = match self {
             Self::Ocean => (10 + (foam >> 1), 65 + wave + foam, 140 + wave + foam),

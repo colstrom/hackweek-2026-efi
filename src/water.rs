@@ -42,9 +42,13 @@ pub enum ShaderMode {
 impl ShaderMode {
     /// Toggle between dynamic Voronoi caustics and dual sliding-web pixel-art mode.
     #[must_use = "returns the toggled shader mode without mutating self"]
-    #[expect(clippy::indexing_slicing, reason = "modulo VARIANTS.len() guarantees valid index")]
+    #[expect(
+        clippy::indexing_slicing,
+        clippy::arithmetic_side_effects,
+        reason = "VARIANTS.len() is non-zero and modulo guarantees valid index"
+    )]
     pub const fn toggle(self) -> Self {
-        let next = (self as usize + 1) % Self::VARIANTS.len();
+        let next = (self as usize).saturating_add(1) % Self::VARIANTS.len();
         Self::VARIANTS[next]
     }
 }
@@ -301,7 +305,11 @@ impl WaterSim {
     }
 
     /// Resize the simulation viewport and rescale seed coordinates proportionally.
-    #[expect(clippy::cast_possible_truncation, reason = "clamped to 0..=new_vh which fits in i32")]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::arithmetic_side_effects,
+        reason = "old_vh is clamped to >= 1 and result is clamped to 0..=new_vh"
+    )]
     pub fn resize(&mut self, new_viewport: Viewport) {
         let new_vh = i64::from(new_viewport.virtual_height());
         let old_vh = i64::from(self.viewport.virtual_height().max(1));

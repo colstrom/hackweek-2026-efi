@@ -52,6 +52,7 @@ pub fn draw_help_overlay(canvas: &mut Canvas<'_>) {
         canvas.fill_rect(Rect::new(left_x, top_y.saturating_add(box_h).saturating_sub(1), box_w, 1), border);
     }
 
+    #[expect(clippy::arithmetic_side_effects, reason = "char_w is GLYPH_W * scale >= 16")]
     for (row_idx, line) in HELP_LINES.iter().enumerate() {
         let text_y = top_y.saturating_add(pad).saturating_add(row_idx.saturating_mul(line_h));
         if text_y.saturating_add(char_h) > top_y.saturating_add(box_h) {

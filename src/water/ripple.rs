@@ -26,8 +26,8 @@ impl Add for WaveSample {
 
     fn add(self, rhs: Self) -> Self::Output {
         Self {
-            warp: VirtualDelta::new(self.warp.dx + rhs.warp.dx, self.warp.dy + rhs.warp.dy),
-            foam: self.foam + rhs.foam,
+            warp: VirtualDelta::new(self.warp.dx.saturating_add(rhs.warp.dx), self.warp.dy.saturating_add(rhs.warp.dy)),
+            foam: self.foam.saturating_add(rhs.foam),
         }
     }
 }
@@ -56,13 +56,17 @@ impl Ripple {
     }
 
     const fn step(&mut self) -> bool {
-        self.radius += RIPPLE_EXPANSION_STEP;
-        self.strength -= RIPPLE_DECAY_STEP;
+        self.radius = self.radius.saturating_add(RIPPLE_EXPANSION_STEP);
+        self.strength = self.strength.saturating_sub(RIPPLE_DECAY_STEP);
         self.strength > 0
     }
 
     /// Compute radial UV displacement and foam boost near this ripple's wavefront.
     #[inline]
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "coordinates (0..=800), radius, and safe_r >= 1 are bounded"
+    )]
     const fn sample(&self, p: VirtualPos) -> WaveSample {
         let dx = p.x - self.pos.x;
         let dy = p.y - self.pos.y;

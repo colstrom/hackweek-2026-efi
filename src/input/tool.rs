@@ -18,9 +18,13 @@ pub enum PointerTool {
 impl PointerTool {
     /// Cycle to the next pointer tool mode.
     #[must_use = "returns the next pointer tool without mutating self"]
-    #[expect(clippy::indexing_slicing, reason = "modulo VARIANTS.len() guarantees valid index")]
+    #[expect(
+        clippy::indexing_slicing,
+        clippy::arithmetic_side_effects,
+        reason = "VARIANTS.len() is non-zero and modulo guarantees valid index"
+    )]
     pub const fn next(self) -> Self {
-        let next = (self as usize + 1) % Self::VARIANTS.len();
+        let next = (self as usize).saturating_add(1) % Self::VARIANTS.len();
         Self::VARIANTS[next]
     }
 

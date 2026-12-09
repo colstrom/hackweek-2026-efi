@@ -32,9 +32,10 @@ impl<const N: usize> Write for StackBuf<N> {
         let bytes = s.as_bytes();
         let avail = N.saturating_sub(self.len);
         let take = bytes.len().min(avail);
-        if let (Some(dst), Some(src)) = (self.buf.get_mut(self.len..self.len + take), bytes.get(..take)) {
+        let end = self.len.saturating_add(take);
+        if let (Some(dst), Some(src)) = (self.buf.get_mut(self.len..end), bytes.get(..take)) {
             dst.copy_from_slice(src);
-            self.len += take;
+            self.len = end;
         }
         if take < bytes.len() { Err(core::fmt::Error) } else { Ok(()) }
     }
