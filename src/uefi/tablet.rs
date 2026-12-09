@@ -95,7 +95,7 @@ impl UsbTablet {
         Some(PointerEvent::Absolute {
             x: (raw & 0xFFFF) as u16,
             y: ((raw >> 16) & 0xFFFF) as u16,
-            buttons: Buttons(((raw >> 32) & 0xFF) as u8),
+            buttons: Buttons::from_bits_truncate(((raw >> 32) & 0xFF) as u8),
             wheel: ((raw >> 40) & 0xFF) as u8 as i8,
         })
     }

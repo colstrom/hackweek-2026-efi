@@ -275,7 +275,7 @@ mod tests {
         let help_click = PointerEvent::Absolute {
             x: 32760,
             y: 100,
-            buttons: Buttons(Buttons::LEFT),
+            buttons: Buttons::LEFT,
             wheel: 0,
         };
         assert_eq!(session.handle_pointer(help_click), None);

@@ -1,5 +1,7 @@
 // src/input/pointer.rs
 
+use bitflags::bitflags;
+
 use crate::geom::ScreenPos;
 use crate::geom::ScreenSize;
 use crate::geom::Viewport;
@@ -8,25 +10,13 @@ use crate::geom::VirtualPos;
 
 const TABLET_AXIS_MAX: u64 = 32767;
 
-/// Mouse/tablet button bitmask.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub struct Buttons(pub u8);
-
-impl Buttons {
-    pub const LEFT: u8 = 0x01;
-    pub const RIGHT: u8 = 0x02;
-    pub const MIDDLE: u8 = 0x04;
-
-    pub const fn left(self) -> bool {
-        (self.0 & Self::LEFT) != 0
-    }
-
-    pub const fn right(self) -> bool {
-        (self.0 & Self::RIGHT) != 0
-    }
-
-    pub const fn middle(self) -> bool {
-        (self.0 & Self::MIDDLE) != 0
+bitflags! {
+    /// Mouse/tablet button bitmask.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+    pub struct Buttons: u8 {
+        const LEFT = 0x01;
+        const RIGHT = 0x02;
+        const MIDDLE = 0x04;
     }
 }
 
@@ -59,23 +49,23 @@ impl Pointer {
     }
 
     pub const fn left_down(&self) -> bool {
-        self.buttons.left()
+        self.buttons.contains(Buttons::LEFT)
     }
 
     pub const fn right_down(&self) -> bool {
-        self.buttons.right()
+        self.buttons.contains(Buttons::RIGHT)
     }
 
     pub const fn left_clicked(&self) -> bool {
-        self.clicked.left()
+        self.clicked.contains(Buttons::LEFT)
     }
 
     pub const fn right_clicked(&self) -> bool {
-        self.clicked.right()
+        self.clicked.contains(Buttons::RIGHT)
     }
 
     pub const fn middle_clicked(&self) -> bool {
-        self.clicked.middle()
+        self.clicked.contains(Buttons::MIDDLE)
     }
 
     pub const fn wheel_delta(&self) -> i32 {
@@ -84,7 +74,7 @@ impl Pointer {
 
     /// Clear single-frame edge flags before polling input devices.
     pub const fn begin_frame(&mut self) {
-        self.clicked = Buttons(0);
+        self.clicked = Buttons::empty();
         self.wheel_delta = 0;
         self.prev_pos = self.pos;
     }
@@ -99,19 +89,23 @@ impl Pointer {
             PointerEvent::Absolute { x, y, buttons, wheel } => {
                 self.last_abs = Some((x, y));
                 self.pos = scale_absolute(x, y, screen);
-                self.wheel_delta += i32::from(wheel);
+                self.wheel_delta = self.wheel_delta.saturating_add(i32::from(wheel));
                 buttons
             }
             PointerEvent::Relative { dx, dy, buttons, wheel } => {
                 self.last_abs = None;
-                let nx = (self.pos.x as isize + isize::from(dx))
-                    .clamp(0, screen.width() as isize - 1)
+                let max_x = (screen.width() as isize).saturating_sub(1);
+                let max_y = (screen.height() as isize).saturating_sub(1);
+                let nx = (self.pos.x as isize)
+                    .saturating_add(isize::from(dx))
+                    .clamp(0, max_x)
                     .cast_unsigned();
-                let ny = (self.pos.y as isize + isize::from(dy))
-                    .clamp(0, screen.height() as isize - 1)
+                let ny = (self.pos.y as isize)
+                    .saturating_add(isize::from(dy))
+                    .clamp(0, max_y)
                     .cast_unsigned();
                 self.pos = ScreenPos::new(nx, ny);
-                self.wheel_delta += i32::from(wheel);
+                self.wheel_delta = self.wheel_delta.saturating_add(i32::from(wheel));
                 buttons
             }
         };
@@ -119,7 +113,7 @@ impl Pointer {
         if first_seen {
             self.prev_pos = self.pos;
         }
-        self.clicked.0 |= next_buttons.0 & !self.buttons.0;
+        self.clicked = self.clicked.union(next_buttons.difference(self.buttons));
         self.buttons = next_buttons;
     }
 
@@ -131,9 +125,12 @@ impl Pointer {
         if let Some((rx, ry)) = self.last_abs {
             self.pos = scale_absolute(rx, ry, new_screen);
         } else {
-            let nx = (self.pos.x * new_screen.width()) / old_screen.width();
-            let ny = (self.pos.y * new_screen.height()) / old_screen.height();
-            self.pos = ScreenPos::new(nx.min(new_screen.width() - 1), ny.min(new_screen.height() - 1));
+            let nx = self.pos.x.saturating_mul(new_screen.width()) / old_screen.width;
+            let ny = self.pos.y.saturating_mul(new_screen.height()) / old_screen.height;
+            self.pos = ScreenPos::new(
+                nx.min(new_screen.width().saturating_sub(1)),
+                ny.min(new_screen.height().saturating_sub(1)),
+            );
         }
         self.prev_pos = self.pos;
     }
@@ -142,7 +139,10 @@ impl Pointer {
     pub const fn project(&self, viewport: &Viewport) -> (VirtualPos, VirtualDelta) {
         let curr = viewport.to_virtual(self.pos);
         let prev = viewport.to_virtual(self.prev_pos);
-        (curr, VirtualDelta::new(curr.x - prev.x, curr.y - prev.y))
+        (
+            curr,
+            VirtualDelta::new(curr.x.saturating_sub(prev.x), curr.y.saturating_sub(prev.y)),
+        )
     }
 }
 
@@ -157,8 +157,10 @@ const fn scale_absolute(raw_x: u16, raw_y: u16, screen: ScreenSize) -> ScreenPos
     } else {
         raw_y as u64
     };
-    let px = ((rx * (screen.width() as u64 - 1)) / TABLET_AXIS_MAX) as usize;
-    let py = ((ry * (screen.height() as u64 - 1)) / TABLET_AXIS_MAX) as usize;
+    let max_x = (screen.width() as u64).saturating_sub(1);
+    let max_y = (screen.height() as u64).saturating_sub(1);
+    let px = (rx.saturating_mul(max_x) / TABLET_AXIS_MAX) as usize;
+    let py = (ry.saturating_mul(max_y) / TABLET_AXIS_MAX) as usize;
     ScreenPos::new(px, py)
 }
 
@@ -176,7 +178,7 @@ mod tests {
             PointerEvent::Absolute {
                 x: 32767,
                 y: 0,
-                buttons: Buttons(Buttons::LEFT),
+                buttons: Buttons::LEFT,
                 wheel: 1,
             },
             screen,
@@ -191,7 +193,7 @@ mod tests {
             PointerEvent::Relative {
                 dx: 50,
                 dy: -20,
-                buttons: Buttons(Buttons::LEFT),
+                buttons: Buttons::LEFT,
                 wheel: 0,
             },
             screen,

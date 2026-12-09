@@ -12,6 +12,7 @@ name = "hackweek-2026-efi"
 test = false
 
 [dependencies]
+bitflags = { version = "2.13.2", default-features = false }
 bytemuck = { version = "1.25.2", features = ["derive", "min_const_generics"] }
 log = "0.4.35"
 strum = { version = "0.28.0", default-features = false, features = ["derive"] }
