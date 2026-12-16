@@ -2,7 +2,7 @@
 
 > *"Imagining a better future is essential to building the roads that get us there."*
 
-The industry lost the plot a long time ago. Somewhere along the way, we traded play and love of our craft for trend-chasing, enshittification, and sterile design. Hustle culture has replaced exploration and discovery — metrics, immediate utility, and monetization paths bias everything toward familiar, well-trodden ground.
+The industry lost the plot a long time ago. Somewhere along the way, we traded play and love of our craft for trend-chasing, enshittification, and sterile design. Hustle culture replaced exploration and discovery — metrics, immediate utility, and monetization paths bias everything toward familiar, well-trodden ground.
 
 Not everything needs to be a "side hustle", have a business case, or even have any purpose beyond taking an idea and giving it form.
 
