@@ -16,7 +16,9 @@ It's a bit like a bin of old LEGO. Only building what's pictured on the box was 
 
 Curiosity and discovery, exploration and wonder, they feed into each other, and become a virtuous feedback loop. It's fascinating, so we want to do more, and the more we do, the more we learn, and the more we learn, the more possibilities unfold.
 
-Competence emerges from immersion. Confidence is a consequence of failing so many times it feels like we only reached success by running out of mistakes to make, and realizing that every one of them didn't stop us — it just re-routed the adventure for a bit. If we needed concrete use cases to pull us deeper into the arcane, we probably never would have fallen in love with the craft in the first place.
+Competence emerges from immersion. Confidence is a consequence of failing so many times it feels like we only reached success by running out of mistakes to make, and realizing that every one of them didn't stop us — it just re-routed the adventure for a bit.
+
+If we needed concrete use cases to pull us deeper into the arcane, we probably never would have fallen in love with the craft in the first place.
 
 ## 2. Toys and Tools Are the Same Craft
 
