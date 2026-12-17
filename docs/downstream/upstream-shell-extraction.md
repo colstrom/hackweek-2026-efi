@@ -61,13 +61,21 @@ Across the catalog (`debug-efi`, `backplane-efi`, `acpi-xray-efi`, `efi-disk-car
 * **`nvram` & `guid`:** Compile-time RFC-9562 `UUIDv8` vendor GUID derivation (`guid::from_name`) and typed `bytemuck::Pod` NVRAM variable helpers.
 * **`usb_hid`:** Lock-free `AtomicU64` mailbox async interrupt driver for `usb-tablet` (`0x03/0x00/0x00`) alongside `SimpleTextInput` (`keyboard::poll`).
 
+### High-Leverage Convergence Note (`PinnedToken<T>` + `DmaSlice<ALIGN>`)
+
+Two narrow primitives eliminate ~80% of the `unsafe` boilerplate across the storage, networking, and hardware-probing entries in the catalog:
+
+1. **`PinnedToken<T>` / `AsyncSlot<T>`:** At least eight projects (`efi-net-arcade`, `efi-numbers-station`, `efi-tls-orrery`, `efi-redfish-pong`, `efi-vnc-parasite`, `efi-disk-carver`, `acpi-theremin-efi`, `efi-ether-forge`) rely on non-blocking UEFI `EFI_EVENT` completion tokens (`CreateEvent` + `CheckEvent`). Encapsulating the pinned event + status/payload slot in one `efi-shell` type prevents self-referential move bugs and guarantees `CloseEvent` on `Drop`.
+2. **`DmaSlice<const ALIGN: usize>`:** Misaligned transfer buffers are the #1 source of `EFI_INVALID_PARAMETER` on `aarch64` across `BlockIo` (`sector-crawler-efi`), `ExtScsiPassThru` (`efi-tape-deck`), `NvmExpressPassThru` (`nvme-polygraph-efi`), and VirtIO (`efi-tracker-rs`, `efi-virtgpu-blitter`). A single `#[repr(C, align(4096))]` wrapper type in `efi-shell` enforces `media.io_align` / page alignment at compile time.
+
 ### Downstream Pressure-Test Extensions (Add as Needed)
 
 | Extension | Driven By Downstream Projects | Design Notes |
 | :--- | :--- | :--- |
 | **USB Boot-Keyboard HID Driver (`0x03/0x01/0x01`) & `SimpleTextInputEx`** | `sg1000-efi`, `boot-ware-efi`, `acpi-theremin-efi` | Held-key D-pad/action state via `AtomicU64::swap(0, Ordering::AcqRel)` plus key-up/down notifications and keyboard lock LED control |
 | **`DocumentStore` & `DevicePath` Codec** | `backplane-efi`, `sg1000-efi`, `seal-of-quality-efi`, `sector-crawler-efi`, `efi-boot-roulette` | Bounded ESP file read/write (`SimpleFileSystem`), TLV `DevicePath` decoder/encoder, and `EFI_LOAD_OPTION` + `BootNext` helpers |
-| **`DmaBuffer<const ALIGN: usize>` & VirtIO PCI Cap Walker** | `sector-crawler-efi`, `efi-tape-deck`, `nvme-polygraph-efi`, `efi-tracker-rs`, `efi-virtgpu-blitter` | `#[repr(align(4096))]` aligned buffers (`media.io_align` / `PciIo::map`) + reusable VirtIO 1.0+ `PCI_CAP_ID_VNDR` queue setup |
-| **Non-Blocking `EventToken` & `EVT_TIMER` Helpers** | `efi-net-arcade`, `efi-numbers-station`, `efi-tls-orrery`, `efi-redfish-pong`, `efi-vnc-parasite`, `acpi-theremin-efi` | Safe `Pin<Box<...>>` wrappers around `BootServices::create_event` / `check_event` / `set_timer` for zero-stall async I/O |
+| **`DmaSlice<const ALIGN: usize>` & VirtIO PCI Cap Walker** | `sector-crawler-efi`, `efi-tape-deck`, `nvme-polygraph-efi`, `efi-tracker-rs`, `efi-virtgpu-blitter` | `#[repr(C, align(4096))]` aligned buffers (`media.io_align` / `PciIo::map`) + reusable VirtIO 1.0+ `PCI_CAP_ID_VNDR` queue setup |
+| **Non-Blocking `PinnedToken<T>` & `EVT_TIMER` Helpers** | `efi-net-arcade`, `efi-numbers-station`, `efi-tls-orrery`, `efi-redfish-pong`, `efi-vnc-parasite`, `acpi-theremin-efi` | Safe `Pin<Box<...>>` wrappers around `BootServices::create_event` / `check_event` / `set_timer` for zero-stall async I/O |
+| **Page Permissions (`MemoryAttributeProtocol`)** | `mmu-pinball-efi`, `debug-efi` | Safe `set_memory_attributes` / `clear_memory_attributes` RAII guards (`EFI_MEMORY_RP` / `EFI_MEMORY_XP`) that automatically restore page attributes on `Drop` |
 | **Firmware Introspection (`HandleDatabase`, `AcpiTables`, `MemoryMap`, `FPDT`)** | `efi-driver-hijack`, `silicon-terrarium-efi`, `acpi-xray-efi`, `efivar-git-log`, `efi-fpdt-archaeologist` | Safe, checksum-verified ACPI SDT table walkers, `GetMemoryMap` snapshot helpers, and handle/protocol GUID enumerators |
 | **Transient GOP, Protocol Hook & Watchdog Lifecycle** | `shell-rpg-efi`, `melt-efi`, `efi-vnc-parasite`, `efi-virtgpu-blitter`, `efi-bus-poker` | Clean `Drop` release/rebind of exclusive `GOP` / `PciIo` handles around `LoadImage`/`StartImage`, `GOP->Blt` interceptors, and explicit watchdog disarming |
