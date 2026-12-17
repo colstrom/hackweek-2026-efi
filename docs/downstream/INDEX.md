@@ -2,7 +2,7 @@
 
 > *Functional index of `docs/downstream/*` sorted from lowest to highest estimated implementation effort within each domain.*
 >
-> * **Numbering convention:** `0-*` blueprints (`0-0`..`0-2`) started from a concrete project idea and mapped it onto UEFI; `1-*` through `9-*` started from an obscure UEFI protocol or hardware quirk and designed a toy around it. Both serve the same goal: generating real downstream usage to pressure-test `fb-ui` and `efi-shell` before extracting them.*
+> * **Numbering convention:** `0-*` blueprints (`0-0`..`0-3`) started from a concrete project idea and mapped it onto UEFI; `1-*` through `9-*` started from an obscure UEFI protocol or hardware quirk and designed a toy around it. Both serve the same goal: generating real downstream usage to pressure-test `fb-ui` and `efi-shell` before extracting them.*
 
 ---
 

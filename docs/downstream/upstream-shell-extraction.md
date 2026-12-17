@@ -1,6 +1,6 @@
 # Upstream Shell Extraction Blueprint (`fb-ui` + `efi-shell`)
 
-> *Following Rule 3 ("Discover Abstractions, Never Invent Them Early"): mapping the proven seams from `hackweek-2026-efi` against the full 35-project downstream UEFI catalog.*
+> *Following Rule 3 ("Discover Abstractions, Never Invent Them Early"): mapping the proven seams from `hackweek-2026-efi` against the full 36-project downstream UEFI catalog.*
 
 ---
 
