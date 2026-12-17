@@ -18,5 +18,5 @@ Before `efi_main` runs, dozens of SEC, PEI, and DXE firmware drivers initialize 
 
 ## Design & Architecture Notes
 
-- **QEMU Hardware & Flags:** Works out of the box on both `aarch64` (`-M virt`) and `x86_64` (`-M q35`) EDK2 builds.
+- **QEMU Hardware & Flags (`edk2-stable202608`):** Works out of the box on both `aarch64` (`-M virt`) and `x86_64` (`-M q35`). `edk2-stable202608` (`ArmVirtPkg` + `ArmTransferListLib`) populates granular `FPDT` boot-performance records and `EFI_TIMESTAMP_PROTOCOL` properties on AArch64 out of the box.
 - **Upstream Shell Pressure-Test (`fb-ui`):** Introduces reusable horizontal bar-chart / timeline-flamegraph layout primitives and `ProfileScope` instrumentation.

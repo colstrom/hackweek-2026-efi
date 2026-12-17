@@ -19,9 +19,9 @@ Normally, a page fault on a read-protected (`RP`) page is an instant kernel pani
 
 ## Design & Architecture Notes
 
-- **QEMU Hardware & Flags:** Works out of the box with standard `just run-aarch64` (`-M virt -accel hvf`) and `just run-x86_64` (`-M q35`), as modern EDK2 implements `EFI_MEMORY_ATTRIBUTE_PROTOCOL` on both architectures.
+- **QEMU Hardware & Flags (`edk2-stable202608`):** Works out of the box with standard `just run-aarch64` (`-M virt -accel hvf`) and `just run-x86_64` (`-M q35`). As of `edk2-stable202502`+, `EFI_MEMORY_ATTRIBUTE_PROTOCOL` (`set_memory_attributes` / `clear_memory_attributes`) is wired natively into `ArmVirtQemu`, so toggling `EFI_MEMORY_RP` on 4 KB arena pages works through the standard UEFI protocol without manual `TTBR0_EL1` descriptor edits.
 - **Firmware Traps & Edge Cases:**
-  - Always restore normal `READ | WRITE` attributes on all 256 pages before exiting (`[Q]` / `Esc`) so UEFI's `FreePages` pool allocator never touches a read-protected page during cleanup.
+  - Always restore normal `READ | WRITE` attributes (`clear_memory_attributes(..., EFI_MEMORY_RP)`) on all 256 pages before exiting (`[Q]` / `Esc`) so UEFI's `FreePages` pool allocator never touches a read-protected page during cleanup.
   - Keep the faulting memory-read probe inside a single isolated `#[inline(never)]` function with a known load instruction so the exception handler can advance `ELR_EL1` (`+4` bytes on `aarch64`) cleanly.
 - **Upstream Shell Pressure-Test (`fb-ui` / `efi-shell`):** Exercises `fb-ui` circle/ring drawing primitives, `StackBuf` telemetry counters, and `efi-shell` low-latency keyboard/tablet flipper inputs.
 

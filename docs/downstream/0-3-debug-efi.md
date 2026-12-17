@@ -28,8 +28,8 @@ In 1981, Tim Paterson wrote `DEBUG.COM` for 86-DOS so engineers could sit direct
 ## Design & Architecture Notes
 
 - **QEMU Hardware & Flags:** Works out of the box with your existing `justfile` (`-serial stdio`, `virtio-gpu-pci`, `qemu-xhci`, `usb-kbd`, `usb-tablet` on both `aarch64` HVF and `x86_64`), plus an optional secondary scratch disk (`-drive if=none,id=scratch,format=raw,file=target/dist/scratch.img -device virtio-blk-pci,drive=scratch`) for safe raw sector `L`/`W` testing.
-- **Firmware Traps & Edge Cases:**
-  - *NX / W^X Page Permissions:* Modern EDK2 marks `EfiBootServicesData` as non-executable (`XP`) and `EfiBootServicesCode` as read-only (`RO`). Allocate the `A` (Assemble) / `T` (Trace) sandbox buffer explicitly via `BootServices::allocate_pages` with `MemoryType::LOADER_CODE` (and toggle permissions via `EFI_MEMORY_ATTRIBUTE_PROTOCOL` if present) so `G` and `T` never trigger unexpected NX faults.
+- **Firmware Traps & Edge Cases (`edk2-stable202608`):**
+  - *Strict `W^X` Image & Page Permissions:* Modern EDK2 (`edk2-stable202502`+) enforces strict `W^X` (`ImageProtectionPolicy`) on both `aarch64` (`ArmVirtQemu`) and `x86_64`: `EfiBootServicesData` is marked non-executable (`XP`) and `EfiBootServicesCode` / `EfiLoaderCode` pages are often mapped `RO` or `XP` after allocation. Allocating `MemoryType::LOADER_CODE` alone is no longer sufficient to make a page writable *and* executable—explicitly call `EFI_MEMORY_ATTRIBUTE_PROTOCOL::clear_memory_attributes(addr, 4096, EFI_MEMORY_XP | EFI_MEMORY_RO)` (and restore `EFI_MEMORY_XP` on cleanup) so `A`, `G`, and `T` never trigger unexpected NX faults.
   - *`GetMemoryMap` Freshness:* Cache the memory map on boot and refresh it on demand (`[M]` or `map` command) so `D` bounds-checking stays fast and accurate without allocating every frame.
   - *Restoring Exception Vectors:* Always unregister `EFI_DEBUG_SUPPORT_PROTOCOL` callbacks on exit (`Q`) so firmware remains clean on shutdown or chain-boot.
 - **Upstream Shell Pressure-Test (`fb-ui` & `efi-shell`):**
@@ -41,5 +41,5 @@ In 1981, Tim Paterson wrote `DEBUG.COM` for 86-DOS so engineers could sit direct
 - [ ] Boots on both `aarch64` (HVF) and `x86_64` (TCG) into a responsive `-` monitor prompt rendered on GOP and mirrored over `-serial stdio`.
 - [ ] `D`, `E`, `F`, `M`, `C`, `S`, and `H` execute accurately on memory ranges, rejecting unmapped addresses cleanly via `GetMemoryMap` unless `d!` override is used.
 - [ ] `U` disassembles live code pages (including its own `LoadedImage` `.text` segment) on both `x86_64` and `aarch64`, and clicking any highlighted pointer in GOP jumps straight to that address.
-- [ ] Scratchpad `A` / `T` / `G` executes small register-ALU instruction sequences in an `EfiLoaderCode` page, single-stepping (`T`) and printing full CPU register states without wedging firmware.
+- [ ] Scratchpad `A` / `T` / `G` executes small register-ALU instruction sequences in an `EfiLoaderCode` page (with `EFI_MEMORY_ATTRIBUTE_PROTOCOL` `W^X` permissions cleared), single-stepping (`T`) and printing full CPU register states without wedging firmware.
 - [ ] Command lexer, expression evaluator (`addr + offset * scale`), hex/ASCII formatter, and `GetMemoryMap` range validator pass `cargo test --lib` with `#![deny(unsafe_code)]`.

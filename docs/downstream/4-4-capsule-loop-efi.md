@@ -16,12 +16,12 @@ In normal firmware, a CPU reset wipes the slate clean except for tiny NVRAM vari
 ## Design & Architecture Notes
 
 - **Scatter-Gather Descriptor Alignment:** `EFI_CAPSULE_BLOCK_DESCRIPTOR` arrays must contain physical addresses and end with a zeroed terminator descriptor (`Length = 0, DataBlock = 0`). Keep the capsule struct `#[repr(C, align(4096))]` and verify magic/CRC32 on recovery in case firmware did not preserve the capsule.
-- **QEMU Warm-Reset Verification:** Test with `ResetType::WARM` in QEMU (`aarch64` `virt` and `x86_64` `q35`) and log the recovered physical address and loop generation count on boot.
+- **QEMU `aarch64` PSCI Reset Caveat (`ArmVirtQemu`):** On QEMU `aarch64` (`-M virt`), `ResetSystem(ResetType::WARM)` invokes a PSCI `SYSTEM_RESET`, which can cause QEMU to reinitialize guest DRAM depending on machine flags and whether `CapsuleRuntimeDxe` / PEI capsule coalescing is enabled in `ArmVirtQemu`. Verify `QueryCapsuleCapabilities` at startup: if `ArmVirtQemu` wipes guest RAM on PSCI reset, target `x86_64` (`-M q35`, where OVMF PEI explicitly coalesces `PERSIST_ACROSS_RESET` capsules across warm resets) or implement a graceful fallback notice.
 - **Deterministic Core (`lib.rs`):** Keep the two-player co-op-with-your-past-self puzzle logic and input-tape playback in `#![no_std]` `lib.rs` so multi-loop puzzles are host-testable.
 
 ## Acceptance Criteria
 
-- [ ] Packages world state and recorded player input tape into a valid `EFI_CAPSULE_HEADER` + block descriptor chain and invokes `update_capsule`.
+- [ ] Queries `QueryCapsuleCapabilities`, packages world state and recorded player input tape into a valid `EFI_CAPSULE_HEADER` + block descriptor chain, and invokes `update_capsule`.
 - [ ] Issuing a warm reboot (`ResetType::WARM`) recovers the surviving capsule payload from the UEFI Configuration Table on the subsequent boot.
 - [ ] Renders a translucent "Time Ghost" replaying the exact movements and actions from the previous boot loop to solve cooperative switch puzzles.
 - [ ] Letting the 60-second countdown hit zero without triggering a capsule reset forces an unpreserved reboot, resetting the loop counter to 1.

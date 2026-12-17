@@ -7,7 +7,8 @@ A bare-metal (`#![no_std]`, `#![no_main]`) **live binary self-disassembler and m
 When UEFI loads your `.efi` binary, `EFI_LOADED_IMAGE_PROTOCOL` hands you the exact physical start address (`ImageBase`) and byte length (`ImageSize`) of your own executable in RAM. `efi-pe-quine-theater` turns inward: it parses its own in-memory PE32+ section headers, computes live Shannon entropy and instruction histograms over its own `.text` code bytes, plots a real-time hilbert/raster map of every byte of itself in memory (highlighting the instruction pointer neighborhood of the render loop itself!), and lets you inspect your own compiled Rust functions live on bare metal.
 
 ### Design Rules & Anti-Goals
-- **Read-only self-introspection:** Inspect `ImageBase..ImageBase + ImageSize` strictly read-only (`core::slice::from_raw_parts`)—never self-modify executable code pages (which are marked `EFI_MEMORY_XP` / `RO` on modern EDK2).
+- **Read-only self-introspection:** Inspect `ImageBase..ImageBase + ImageSize` strictly read-only (`core::slice::from_raw_parts`)—never self-modify executable code pages (which are enforced `RO + X` on `edk2-stable202608` via `ImageProtectionPolicy`).
+- **Section-bounded reads:** Walk parsed PE section headers (`VirtualAddress`..`VirtualAddress + VirtualSize`) rather than blindly sweeping unaligned gaps between sections in case `DxeCore` unmaps guard pages between `W^X` segments.
 - **Anti-goals:** Not a full symbol-demangling DWARF debugger; focus on PE32+ section anatomy, `aarch64` fixed-32-bit opcode classification (`BL`, `LDR`, `STR`, `ADD`, `B.cond`, `MRS`), and visual byte-entropy mapping.
 
 ## Key Features
